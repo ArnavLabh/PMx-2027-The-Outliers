@@ -88,6 +88,10 @@ body {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+[tabindex="-1"]:focus,
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
 
 .skeleton {
   background: linear-gradient(90deg, var(--color-paper-2) 25%, var(--color-paper-3) 50%, var(--color-paper-2) 75%);
