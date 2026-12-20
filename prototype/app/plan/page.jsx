@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
 import { DEFAULTS, startingPlan, runMoment, MOMENT_KEYS, momentMonths } from "@/lib/engine";
 import { parseGoalRules } from "@/lib/parseGoal";
 import { momentLabel } from "@/lib/copy";
+import { tr, itemName } from "@/lib/i18n";
 import { inr } from "@/lib/format";
 import { Button, Sheet, Toast } from "@/components/ui";
 import { GoalStep, CheckStep, PlanStep, MomentsStep } from "@/components/Steps";
@@ -14,17 +15,17 @@ import { Summary } from "@/components/Summary";
 import { GoalsLockup, TeamFooter } from "@/components/Brand";
 
 const STEPS = ["goal", "check", "plan", "moments"];
-const TITLES = ["Your goal", "Will you make it?", "Your plan", "Stay on track"];
 const DEFAULT_TEXT = "I want a bike that costs about ₹1.2 lakh, in 2 years";
+const DEFAULT_TEXT_HI = "मुझे 2 साल में करीब ₹1.2 लाख की बाइक चाहिए";
 
-function validate(p) {
+function validate(p, T) {
   const e = {};
-  if (!(p.priceToday >= 1000)) e.priceToday = p.priceToday === "" ? "How much does it cost today?" : "Enter at least ₹1,000";
-  if (!(p.months >= 6 && p.months <= 36)) e.months = p.months === "" ? "How many months away?" : "Between 6 and 36 months";
-  if (!(p.savings >= 0)) e.savings = "Enter 0 if none yet";
-  if (!(p.capacity >= 0)) e.capacity = "Enter an amount";
-  if (!(p.income > 0)) e.income = "Enter your pay";
-  if (!(p.inflation >= -0.1 && p.inflation <= 0.15)) e.inflation = "Between -10% and 15%";
+  if (!(p.priceToday >= 1000)) e.priceToday = p.priceToday === "" ? T.eAsk : T.eMin;
+  if (!(p.months >= 6 && p.months <= 36)) e.months = p.months === "" ? T.eMonthsAsk : T.eMonths;
+  if (!(p.savings >= 0)) e.savings = T.eSaved;
+  if (!(p.capacity >= 0)) e.capacity = T.eCap;
+  if (!(p.income > 0)) e.income = T.eInc;
+  if (!(p.inflation >= -0.1 && p.inflation <= 0.15)) e.inflation = T.eInfl;
   return e;
 }
 
@@ -51,7 +52,12 @@ export default function PlanFlow() {
   const inited = useRef(false);
   const [ready, setReady] = useState(false);
 
-  const errors = useMemo(() => validate(p), [p]);
+  const T = tr(lang);
+  const TITLES = T.titles;
+  useEffect(() => {
+    setGoalText((t) => (lang === "hi" && t === DEFAULT_TEXT ? DEFAULT_TEXT_HI : lang === "en" && t === DEFAULT_TEXT_HI ? DEFAULT_TEXT : t));
+  }, [lang]);
+  const errors = useMemo(() => validate(p, tr(lang)), [p, lang]);
   const valid = Object.keys(errors).length === 0;
   const sp = useMemo(() => (valid ? startingPlan(p) : null), [p, valid]);
   const moment = useMemo(() => (momentKey && sp && plan ? runMoment(p, plan, momentKey) : null), [momentKey, p, plan, sp]);
@@ -128,17 +134,17 @@ export default function PlanFlow() {
     const m = choice === "balanced" ? sp.balC : sp.safeC;
     setPlan(choice); setMonthly(m); setApproveOpen(false); go(2);
     setHistory([]); setDone({});
-    setToast({ id: Date.now(), text: `SIP of ${inr(m)} set for the 1st of every month` });
+    setToast({ id: Date.now(), text: T.toastSip(m) });
   };
 
   const approveMoment = (r, c) => {
-    const label = momentLabel(r.key, p.item, lang);
+    const label = momentLabel(r.key, itemName(p.item, lang), lang);
     const changedAmt = c.newMonthly !== r.C;
-    setHistory((h) => [{ id: Date.now(), key: r.key, label, text: changedAmt ? `${inr(c.newMonthly)} a month` : (lang === "hi" ? "मंज़ूर" : "Done"), prevMonthly: monthly }, ...h]);
-    setDone((d) => ({ ...d, [r.key]: lang === "hi" ? "मंज़ूर" : "Done" }));
+    setHistory((h) => [{ id: Date.now(), key: r.key, label, text: changedAmt ? T.aMonthShort(c.newMonthly) : T.done, prevMonthly: monthly }, ...h]);
+    setDone((d) => ({ ...d, [r.key]: T.done }));
     if (c.newMonthly) setMonthly(c.newMonthly);
     setMomentKey(null);
-    setToast({ id: Date.now(), text: changedAmt ? `Updated to ${inr(c.newMonthly)} a month` : "Plan updated", undo: true });
+    setToast({ id: Date.now(), text: changedAmt ? T.toastUpd(c.newMonthly) : T.toastPlan, undo: true });
   };
 
   const undo = useCallback(() => {
@@ -164,17 +170,17 @@ export default function PlanFlow() {
       const j = await r.json();
       setAnswer({ q: question, text: j.text, lang });
     } catch {
-      setAnswer({ q: question, text: lang === "hi" ? "अभी जवाब नहीं मिल पाया। थोड़ी देर में फिर कोशिश करें।" : "Couldn't get an answer right now. Try again in a moment.", lang });
+      setAnswer({ q: question, text: T.noAnswer, lang });
     } finally {
       setAsking(false);
     }
   };
 
   const cta = [
-    { label: "Check if I'll make it", go: () => valid && go(1), disabled: !valid },
-    { label: choice === "balanced" ? "Continue with Balanced" : "Continue with Safe plan", go: () => setApproveOpen(true), disabled: !sp },
-    { label: "See what happens when life changes", go: () => go(3), disabled: !plan },
-    { label: "Start this plan on Groww", go: () => document.getElementById("start-on-groww")?.scrollIntoView({ behavior: "smooth", block: "center" }), disabled: false, mobileOnly: true },
+    { label: T.ctaCheck, go: () => valid && go(1), disabled: !valid },
+    { label: choice === "balanced" ? T.ctaBal : T.ctaSafe, go: () => setApproveOpen(true), disabled: !sp },
+    { label: T.ctaLife, go: () => go(3), disabled: !plan },
+    { label: T.ctaStart, go: () => document.getElementById("start-on-groww")?.scrollIntoView({ behavior: "smooth", block: "center" }), disabled: false, mobileOnly: true },
   ][step];
   const canVisit = (i) => i === 0 || (i === 1 && valid) || (i >= 2 && plan);
 
@@ -188,8 +194,8 @@ export default function PlanFlow() {
     <AnimatePresence mode="wait" custom={dir} initial={false}>
       <motion.div key={step} custom={dir} variants={variants} initial="enter" animate="center" exit="exit" transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}>
         {step === 0 && <GoalStep p={p} setP={setP} goalText={goalText} setGoalText={setGoalText} onRead={readGoal} reading={reading} readSource={readSource} errors={errors} lang={lang} />}
-        {step === 1 && sp && <CheckStep p={p} sp={sp} choice={choice} setChoice={setChoice} />}
-        {step === 2 && sp && plan && <PlanStep p={p} sp={sp} plan={plan} monthly={monthly} />}
+        {step === 1 && sp && <CheckStep p={p} sp={sp} choice={choice} setChoice={setChoice} lang={lang} />}
+        {step === 2 && sp && plan && <PlanStep p={p} sp={sp} plan={plan} monthly={monthly} lang={lang} />}
         {step === 3 && sp && plan && (
           <MomentsStep p={p} lang={lang} done={done} onOpen={setMomentKey} history={history} onUndo={undo} askProps={{ onAsk: ask, answer, asking }} monthly={monthly} plan={plan} />
         )}
@@ -261,7 +267,7 @@ export default function PlanFlow() {
         <main className="bg-surface px-4 pt-4 pb-10 lg:rounded-[16px] lg:border lg:border-line lg:px-10 lg:pt-9 lg:pb-9">
           {step > 0 && (
             <button onClick={() => go(step - 1)} className="press mb-4 hidden h-9 items-center gap-1.5 rounded-full pr-3 text-[14px] font-medium text-ink-2 hover:text-ink lg:inline-flex">
-              <ArrowLeft size={18} />Back
+              <ArrowLeft size={18} />{T.back}
             </button>
           )}
           {stepContent}
@@ -286,22 +292,22 @@ export default function PlanFlow() {
         </div>
       )}
 
-      <Sheet open={approveOpen} onClose={() => setApproveOpen(false)} title="Confirm your SIP" labelledBy="approve-title">
+      <Sheet open={approveOpen} onClose={() => setApproveOpen(false)} title={T.confirmSip} labelledBy="approve-title">
         {sp && (
           <div className="flex flex-col gap-5">
             <div className="flex items-center gap-4 rounded-[var(--radius-card)] bg-accent-wash p-4">
               <img src={choice === "balanced" ? "/groww/stocks.webp" : "/groww/mutual-funds.webp"} alt="" className="h-14 w-auto" />
               <div className="flex flex-col">
-                <span className="text-[14px] text-ink-2">Monthly SIP</span>
+                <span className="text-[14px] text-ink-2">{T.monthlySip}</span>
                 <span className="num text-[28px] leading-tight font-medium text-ink">{inr(choice === "balanced" ? sp.balC : sp.safeC)}</span>
               </div>
             </div>
             <dl className="divide-y divide-line text-[15px]">
               {[
-                ["Date", "1st of every month"],
-                ["Goes into", choice === "balanced" ? `Debt fund + up to ${Math.round(sp.balanced.rows[0].w * 100)}% equity` : "Debt fund"],
-                ["Goal", `${inr(sp.target)} by month ${p.months}`],
-                ["You end at", inr((choice === "balanced" ? sp.balanced : sp.safe).end)],
+                [T.date, T.firstOfMonth],
+                [T.goesInto, choice === "balanced" ? T.debtPlus(Math.round(sp.balanced.rows[0].w * 100)) : T.debtFund],
+                [T.goal, T.byMonth(sp.target, p.months)],
+                [T.youEnd, inr((choice === "balanced" ? sp.balanced : sp.safe).end)],
               ].map(([k, v]) => (
                 <div key={k} className="flex items-baseline justify-between gap-4 py-3">
                   <dt className="text-mute">{k}</dt>
@@ -309,10 +315,10 @@ export default function PlanFlow() {
                 </div>
               ))}
             </dl>
-            <p className="text-[14px] leading-relaxed text-mute">Pause, change or stop any time. We'll always ask before moving your money.</p>
+            <p className="text-[14px] leading-relaxed text-mute">{T.pauseNote}</p>
             <div className="flex gap-3">
-              <Button className="flex-1" variant="secondary" onClick={() => setApproveOpen(false)}>Not now</Button>
-              <Button className="flex-[1.4]" onClick={approvePlan}>Confirm</Button>
+              <Button className="flex-1" variant="secondary" onClick={() => setApproveOpen(false)}>{T.notNow}</Button>
+              <Button className="flex-[1.4]" onClick={approvePlan}>{T.confirm}</Button>
             </div>
           </div>
         )}

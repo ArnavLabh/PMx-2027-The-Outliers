@@ -89,7 +89,7 @@ export function PathChart({ series, start, target, height = 176, label, lang = "
 }
 
 // Each month's split between debt fund and equity, revealed left to right.
-export function GlideBars({ rows, label }) {
+export function GlideBars({ rows, label, lang = "en" }) {
   const reduce = useReducedMotion();
   return (
     <div>
@@ -108,15 +108,15 @@ export function GlideBars({ rows, label }) {
         ))}
       </div>
       <div className="mt-2 flex justify-between text-[12px] text-mute">
-        <span>Month 1</span>
-        <span>Month {rows.length}</span>
+        <span>{lang === "hi" ? "महीना 1" : "Month 1"}</span>
+        <span>{lang === "hi" ? `महीना ${rows.length}` : `Month ${rows.length}`}</span>
       </div>
     </div>
   );
 }
 
 // Where each option lands against the target: bars grow to balance / target.
-export function GapBars({ rows, target }) {
+export function GapBars({ rows, target, lang = "en" }) {
   const reduce = useReducedMotion();
   const max = Math.max(target, ...rows.map((r) => r.value)) * 1.02;
   return (
@@ -143,7 +143,7 @@ export function GapBars({ rows, target }) {
           </div>
         );
       })}
-      <p className="flex items-center gap-2 text-[12px] text-mute"><span className="inline-block h-3 w-0.5 rounded-full bg-ink" />Target {inr(target)}</p>
+      <p className="flex items-center gap-2 text-[12px] text-mute"><span className="inline-block h-3 w-0.5 rounded-full bg-ink" />{lang === "hi" ? "लक्ष्य" : "Target"} {inr(target)}</p>
     </div>
   );
 }

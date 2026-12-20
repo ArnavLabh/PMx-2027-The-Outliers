@@ -10,6 +10,7 @@ import { inr, pct, priceTrend } from "@/lib/format";
 import { momentLabel, momentWhen, describeGlide } from "@/lib/copy";
 import { MOMENT_KEYS } from "@/lib/engine";
 import { VoiceInput } from "./VoiceInput";
+import { tr, itemName } from "@/lib/i18n";
 
 const ICON = { rally: TrendUp, dip: TrendDown, inflation: Tag, rateCut: Bank, gst: Receipt, jobLoss: Briefcase, raise: Coins };
 
@@ -36,7 +37,8 @@ function SubHead({ children }) {
 }
 
 /* ---------------- Price change ---------------- */
-function PriceChange({ p, setP, error }) {
+function PriceChange({ p, setP, error, lang }) {
+  const T = tr(lang);
   const usual = p.usualInflation ?? 0.05;
   const derived = p.inflation === 0 ? "same" : p.inflation === usual ? "usual" : "own";
   const [mode, setMode] = useState(derived);
@@ -46,10 +48,10 @@ function PriceChange({ p, setP, error }) {
     if (m === "same") setP({ ...p, inflation: 0 });
     if (m === "usual") setP({ ...p, inflation: usual });
   };
-  const opts = [["same", "Same price"], ["usual", `Usual rise · ${Math.round(usual * 1000) / 10}%`], ["own", "My own"]];
+  const opts = [["same", T.same], ["usual", T.usual(usual)], ["own", T.own]];
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 text-[13px] text-ink-2">Will it cost more by then?</legend>
+      <legend className="mb-2 text-[13px] text-ink-2">{T.costMore}</legend>
       <div role="radiogroup" className="grid grid-cols-3 gap-1 rounded-[var(--radius-control)] bg-paper-2 p-1">
         {opts.map(([k, l]) => (
           <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => pick(k)}
@@ -57,14 +59,14 @@ function PriceChange({ p, setP, error }) {
         ))}
       </div>
       {mode === "own" && (
-        <Field id="infl" label="Change a year (%)" error={error}>
+        <Field id="infl" label={T.changeYr} error={error}>
           <input id="infl" inputMode="decimal" type="number" step="0.5" min={-10} max={15} className={`${inputCls} num`} autoFocus
             value={p.inflation === "" ? "" : Math.round(p.inflation * 1000) / 10}
             onChange={(e) => setP({ ...p, inflation: e.target.value === "" || e.target.value === "-" ? "" : Number(e.target.value) / 100 })} />
         </Field>
       )}
       <p className="text-[12px] leading-relaxed text-mute">
-        {mode === "same" ? "We'll plan for today's price." : mode === "usual" ? `What ${String(p.item || "this").toLowerCase()} prices usually do in a year. You can change it.` : "Use a minus if you expect the price to fall."}
+        {mode === "same" ? T.sameHelp : mode === "usual" ? T.usualHelp(itemName(p.item, lang)) : T.ownHelp}
       </p>
     </fieldset>
   );
@@ -72,16 +74,17 @@ function PriceChange({ p, setP, error }) {
 
 /* ---------------- 1 · Goal ---------------- */
 export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, readSource, errors, lang }) {
+  const T = tr(lang);
   const [voiceErr, setVoiceErr] = useState(null);
   const num = (k) => (e) => setP({ ...p, [k]: e.target.value === "" ? "" : Number(e.target.value) });
   return (
     <div className="flex flex-col gap-8">
       <Reveal className="flex flex-col gap-2">
-        <H2>What are you saving for?</H2>
-        <p className="text-[16px] leading-relaxed text-mute">Say it the way you'd tell a friend, in English or Hindi.</p>
+        <H2>{T.goalH}</H2>
+        <p className="text-[16px] leading-relaxed text-mute">{T.goalSub}</p>
       </Reveal>
       <Reveal i={1} className="flex flex-col gap-3">
-        <label htmlFor="goal-text" className="sr-only">Your goal in your own words</label>
+        <label htmlFor="goal-text" className="sr-only">{T.goalLabel}</label>
         <div className="relative">
           <textarea
             id="goal-text"
@@ -89,7 +92,7 @@ export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, read
             value={goalText}
             onChange={(e) => setGoalText(e.target.value)}
             className={`${inputCls} h-auto resize-none py-3 pr-16 leading-relaxed`}
-            placeholder="A laptop for about ₹70,000 by December 2027"
+            placeholder={T.goalPh}
           />
           <div className="absolute right-2 bottom-2">
             <VoiceInput lang={lang} onFinal={(t) => { setGoalText(t); onRead(t); }} onError={setVoiceErr} />
@@ -98,14 +101,14 @@ export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, read
         {voiceErr && <p role="alert" className="text-[12px] text-neg-strong">{voiceErr}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="tonal" onClick={() => onRead()} disabled={reading || !goalText.trim()} loading={reading}>
-            {reading ? "Reading…" : "Read my goal"}
+            {reading ? T.reading : T.read}
           </Button>
-          {readSource && !reading && <Badge tone={errors.priceToday || errors.months ? "warn" : "good"}><CheckCircle size={14} weight="fill" />{errors.priceToday || errors.months ? "Add what's missing below" : "Filled below, check it"}</Badge>}
+          {readSource && !reading && <Badge tone={errors.priceToday || errors.months ? "warn" : "good"}><CheckCircle size={14} weight="fill" />{errors.priceToday || errors.months ? T.missing : T.filled}</Badge>}
         </div>
       </Reveal>
 
       <Reveal i={2} className="flex flex-col gap-4">
-        <SubHead>Your goal</SubHead>
+        <SubHead>{T.yourGoal}</SubHead>
         {reading ? (
           <div className="grid grid-cols-2 gap-4" aria-hidden>
             {[0, 1, 2, 3].map((i) => (
@@ -114,36 +117,36 @@ export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, read
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-            <Field id="item" label="Goal" className="col-span-2">
+            <Field id="item" label={T.fGoal} className="col-span-2">
               <input id="item" className={inputCls} value={p.item} onChange={(e) => setP({ ...p, item: e.target.value })} />
             </Field>
-            <Field id="price" label="Price today (₹)" error={errors.priceToday}>
+            <Field id="price" label={T.fPrice} error={errors.priceToday}>
               <input id="price" inputMode="numeric" type="number" className={`${inputCls} num`} value={p.priceToday} onChange={num("priceToday")} aria-invalid={!!errors.priceToday} />
             </Field>
-            <Field id="months" label="Months away" error={errors.months}>
+            <Field id="months" label={T.fMonths} error={errors.months}>
               <input id="months" inputMode="numeric" type="number" min={6} max={36} className={`${inputCls} num`} value={p.months} onChange={num("months")} aria-invalid={!!errors.months} />
             </Field>
           </div>
         )}
-        {!reading && <PriceChange p={p} setP={setP} error={errors.inflation} />}
+        {!reading && <PriceChange p={p} setP={setP} error={errors.inflation} lang={lang} />}
       </Reveal>
 
       <Reveal i={3} className="flex flex-col gap-4">
-        <SubHead>Your money</SubHead>
+        <SubHead>{T.yourMoney}</SubHead>
         <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-          <Field id="sav" label="Saved for this (₹)" error={errors.savings}>
+          <Field id="sav" label={T.fSaved} error={errors.savings}>
             <input id="sav" inputMode="numeric" type="number" className={`${inputCls} num`} value={p.savings} onChange={num("savings")} />
           </Field>
-          <Field id="cap" label="Can save monthly (₹)" error={errors.capacity}>
+          <Field id="cap" label={T.fCap} error={errors.capacity}>
             <input id="cap" inputMode="numeric" type="number" className={`${inputCls} num`} value={p.capacity} onChange={num("capacity")} />
           </Field>
-          <Field id="inc" label="Monthly take-home (₹)" error={errors.income}>
+          <Field id="inc" label={T.fIncome} error={errors.income}>
             <input id="inc" inputMode="numeric" type="number" className={`${inputCls} num`} value={p.income} onChange={num("income")} />
           </Field>
         </div>
         <div className="divide-y divide-line">
-          <Toggle id="ef" label="I have a separate emergency fund" checked={p.hasEmergencyFund} onChange={(v) => setP({ ...p, hasEmergencyFund: v })} />
-          <Toggle id="vi" label="My pay changes month to month" checked={p.variableIncome} onChange={(v) => setP({ ...p, variableIncome: v })} />
+          <Toggle id="ef" label={T.ef} checked={p.hasEmergencyFund} onChange={(v) => setP({ ...p, hasEmergencyFund: v })} />
+          <Toggle id="vi" label={T.vi} checked={p.variableIncome} onChange={(v) => setP({ ...p, variableIncome: v })} />
         </div>
       </Reveal>
     </div>
@@ -187,73 +190,75 @@ function Lever({ icon: Icon, title, sub }) {
   );
 }
 
-export function CheckStep({ p, sp, choice, setChoice }) {
+export function CheckStep({ p, sp, choice, setChoice, lang }) {
+  const T = tr(lang);
+  const I = itemName(p.item, lang);
   const short = !sp.reachableWithoutEquity;
   const extra = sp.safeC - p.capacity;
   const emi = sp.emi[1];
   const bars = [
-    { label: `Savings account at ${inr(p.capacity)}`, value: sp.savingsOnly.end },
-    { label: `Debt fund at ${inr(p.capacity)}`, value: sp.debtOnly.end },
-    { label: `All equity at ${inr(p.capacity)}, good years`, value: sp.friend.end },
-    { label: "All equity, with one bad dip", value: sp.friendDip.end, tone: "neg" },
-    { label: `Debt fund at ${inr(sp.safeC)}`, value: sp.safe.end },
+    { label: T.barSav(p.capacity), value: sp.savingsOnly.end },
+    { label: T.barDebt(p.capacity), value: sp.debtOnly.end },
+    { label: T.barEqGood(p.capacity), value: sp.friend.end },
+    { label: T.barEqDip, value: sp.friendDip.end, tone: "neg" },
+    { label: T.barDebt(sp.safeC), value: sp.safe.end },
   ];
   return (
     <div className="flex flex-col gap-8">
       <Reveal className="flex flex-col gap-1">
-        <p className="text-[14px] text-mute">Your {String(p.item).toLowerCase()} will cost</p>
+        <p lang={lang} className="text-[14px] text-mute">{T.willCost(I)}</p>
         <CountUp value={sp.target} format={inr} className="text-[36px] leading-tight font-medium text-ink" />
-        <p className="text-[14px] text-mute">in {p.months} months · {inr(p.priceToday)} today, {priceTrend(p.inflation)}</p>
+        <p lang={lang} className="text-[14px] text-mute">{T.inMonths(p.months, p.priceToday, T.trend(p.inflation))}</p>
       </Reveal>
 
       <Reveal i={1}>
         <div className={`flex gap-3 rounded-[var(--radius-card)] p-4 ${short ? "bg-warn-wash" : "bg-accent-wash"}`}>
           {short ? <WarningCircle size={22} weight="fill" className="mt-0.5 shrink-0 text-warn-fill" /> : <CheckCircle size={22} weight="fill" className="mt-0.5 shrink-0 text-accent" />}
           <div className="flex flex-col gap-1">
-            <p className="text-[16px] font-medium text-ink">{short ? `Not on ${inr(p.capacity)} a month in safe options` : "Yes, safe options get you there"}</p>
+            <p className="text-[16px] font-medium text-ink">{short ? T.notSafe(p.capacity) : T.yesSafe}</p>
             <p className="text-[14px] leading-relaxed text-ink-2">
               {short
-                ? `You'd reach ${inr(sp.debtOnly.end)}, ${inr(sp.debtOnly.gap)} short. To make it on ${inr(p.capacity)} you'd need ${(sp.requiredReturn * 100).toFixed(1)}% a year, more than equity's long-run 12.4%.`
-                : `A debt fund gets you to ${inr(sp.debtOnly.end)}, ${inr(-sp.debtOnly.gap)} to spare.`}
+                ? T.notSafeBody(sp.debtOnly.end, sp.debtOnly.gap, p.capacity, (sp.requiredReturn * 100).toFixed(1))
+                : T.yesSafeBody(sp.debtOnly.end, -sp.debtOnly.gap)}
             </p>
           </div>
         </div>
       </Reveal>
 
       <Reveal i={2} className="flex flex-col gap-4">
-        <SubHead>Where each choice lands in {p.months} months</SubHead>
-        <GapBars rows={bars} target={sp.target} />
+        <SubHead>{T.whereLands(p.months)}</SubHead>
+        <GapBars rows={bars} target={sp.target} lang={lang} />
       </Reveal>
 
       <Reveal i={3} className="flex flex-col gap-3">
-        <SubHead>Pick your plan</SubHead>
-        <div role="radiogroup" aria-label="Choose a plan" className="flex flex-col gap-3">
+        <SubHead>{T.pickPlan}</SubHead>
+        <div role="radiogroup" aria-label={T.choosePlan} className="flex flex-col gap-3">
           <Option
             checked={choice === "safe"}
             onSelect={() => setChoice("safe")}
-            title={`${inr(sp.safeC)} a month`}
-            tag={<Badge tone="good"><ShieldCheck size={13} weight="fill" />Recommended</Badge>}
-            sub={`${extra > 0 ? `${inr(extra)} more than now · ` : ""}All in a debt fund, no market risk. You end at ${inr(sp.safe.end)}.`}
+            title={T.aMonth(sp.safeC)}
+            tag={<Badge tone="good"><ShieldCheck size={13} weight="fill" />{T.recommended}</Badge>}
+            sub={T.safeSub(extra, sp.safe.end)}
           />
           <Option
             checked={choice === "balanced"}
             onSelect={() => setChoice("balanced")}
             disabled={!sp.equityAllowed}
-            reason={!p.hasEmergencyFund ? "Needs a separate emergency fund first." : sp.balanced.rows[0].w === 0 ? "Your date is too close for any equity." : "A bad year would cost more than you could top up."}
-            title={`${inr(sp.balC)} a month, with some equity`}
-            tag={<Badge tone="blue">Balanced</Badge>}
-            sub={`Up to ${Math.round(sp.balanced.rows[0].w * 100)}% in equity, down to none in the last 6 months. ${sp.safeC - sp.balC >= 100 ? `Saves you ${inr(sp.safeC - sp.balC)} a month` : "Saves you nothing at this date"}, but a bad year could leave you ${inr(sp.badGap)} short.`}
+            reason={!p.hasEmergencyFund ? T.rEf : sp.balanced.rows[0].w === 0 ? T.rClose : T.rBad}
+            title={T.balTitle(sp.balC)}
+            tag={<Badge tone="blue">{T.balanced}</Badge>}
+            sub={T.balSub(Math.round(sp.balanced.rows[0].w * 100), sp.safeC - sp.balC, sp.badGap)}
           />
         </div>
       </Reveal>
 
       <Reveal i={4}>
-        <SubHead>Other ways to close the gap</SubHead>
+        <SubHead>{T.otherWays}</SubHead>
         <ul className="mt-1 divide-y divide-line">
-          {sp.levers.month && sp.levers.month > p.months && <Lever icon={Clock} title={`Wait ${sp.levers.month - p.months} more months`} sub={`You'd get there by month ${sp.levers.month} on ${inr(p.capacity)} a month.`} />}
-          {short && <Lever icon={Scissors} title={`Pick one up to ${inr(sp.levers.maxPrice)}`} sub="Same date, same monthly amount." />}
-          {short && <Lever icon={PlusCircle} title={`Add ${inr(sp.levers.topUpNow)} once`} sub="Then keep saving what you save today." />}
-          <Lever icon={CreditCard} title="Buy now on EMI" sub={`About ${inr(emi.emi)} a month at 17%. You'd pay ${inr(emi.extra)} more, but get it ${p.months} months sooner.`} />
+          {sp.levers.month && sp.levers.month > p.months && <Lever icon={Clock} title={T.wait(sp.levers.month - p.months)} sub={T.waitSub(sp.levers.month, p.capacity)} />}
+          {short && <Lever icon={Scissors} title={T.pickUpTo(sp.levers.maxPrice)} sub={T.pickSub} />}
+          {short && <Lever icon={PlusCircle} title={T.addOnce(sp.levers.topUpNow)} sub={T.addSub} />}
+          <Lever icon={CreditCard} title={T.emi} sub={T.emiSub(emi.emi, emi.extra, p.months)} />
         </ul>
       </Reveal>
     </div>
@@ -261,7 +266,8 @@ export function CheckStep({ p, sp, choice, setChoice }) {
 }
 
 /* ---------------- 3 · Plan ---------------- */
-export function PlanStep({ p, sp, plan, monthly }) {
+export function PlanStep({ p, sp, plan, monthly, lang }) {
+  const T = tr(lang);
   const sim = plan === "balanced" ? sp.balanced : sp.safe;
   const share = p.savings / sp.target;
   const eqNow = sim.rows[0].w;
@@ -271,54 +277,54 @@ export function PlanStep({ p, sp, plan, monthly }) {
         <ProgressRing value={share}>
           <span className="flex flex-col items-center leading-none">
             <span className="num text-[22px] font-medium text-ink">{Math.round(share * 100)}%</span>
-            <span className="mt-1 text-[11px] text-mute">saved</span>
+            <span className="mt-1 text-[11px] text-mute">{T.saved}</span>
           </span>
         </ProgressRing>
         <div className="flex min-w-0 flex-col gap-1.5">
-          <p className="text-[14px] text-mute">{p.item} · {plan === "balanced" ? "Balanced" : "Safe"} plan</p>
-          <p className="num text-[22px] leading-tight font-medium text-ink">{inr(p.savings)}<span className="text-[15px] text-mute"> of {inr(sp.target)}</span></p>
-          <Badge tone="good" className="w-fit"><CheckCircle size={13} weight="fill" />On track</Badge>
+          <p className="text-[14px] text-mute">{T.planName(itemName(p.item, lang), plan)}</p>
+          <p className="num text-[22px] leading-tight font-medium text-ink">{inr(p.savings)}<span className="text-[15px] text-mute">{T.ofTarget(sp.target)}</span></p>
+          <Badge tone="good" className="w-fit"><CheckCircle size={13} weight="fill" />{T.onTrack}</Badge>
         </div>
       </Reveal>
 
       <Reveal i={1} className="grid grid-cols-2 divide-x divide-line rounded-[var(--radius-card)] border border-line">
         <div className="flex flex-col gap-0.5 p-4">
-          <span className="text-[12px] text-mute">Every month</span>
+          <span className="text-[12px] text-mute">{T.everyMonth}</span>
           <span className="num text-[18px] font-medium text-ink">{inr(monthly)}</span>
         </div>
         <div className="flex flex-col gap-0.5 p-4">
-          <span className="text-[12px] text-mute">You end at</span>
+          <span className="text-[12px] text-mute">{T.youEnd}</span>
           <span className="num text-[18px] font-medium text-accent-strong">{inr(sim.end)}</span>
         </div>
       </Reveal>
 
       <Reveal i={2} className="flex flex-col gap-3">
-        <SubHead>Your path to the goal</SubHead>
-        <PathChart series={[{ values: sim.rows.map((r) => r.bal), tone: "accent", label: "Your plan" }]} start={p.savings} target={sp.target}
+        <SubHead>{T.pathH}</SubHead>
+        <PathChart series={[{ values: sim.rows.map((r) => r.bal), tone: "accent", label: "Your plan" }]} start={p.savings} target={sp.target} lang={lang}
           label={`Projected balance rises from ${inr(p.savings)} to ${inr(sim.end)} by month ${p.months}, target ${inr(sp.target)}.`} />
       </Reveal>
 
       <Reveal i={3} className="flex flex-col gap-4">
-        <SubHead>Where your money sits</SubHead>
+        <SubHead>{T.sitsH}</SubHead>
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col items-start gap-1.5 rounded-[var(--radius-card)] bg-accent-wash p-4">
             <img src="/groww/mutual-funds.webp" alt="" className="mb-1 h-14 w-auto" />
-            <span className="text-[14px] text-ink-2">Debt fund</span>
+            <span className="text-[14px] text-ink-2">{T.debtFund}</span>
             <span className="num text-[20px] font-medium text-ink">{Math.round((1 - eqNow) * 100)}%</span>
           </div>
           <div className="flex flex-col items-start gap-1.5 rounded-[var(--radius-card)] bg-blue-wash p-4">
             <img src="/groww/stocks.webp" alt="" className="mb-1 h-14 w-auto" />
-            <span className="text-[14px] text-ink-2">Equity</span>
+            <span className="text-[14px] text-ink-2">{T.equity}</span>
             <span className="num text-[20px] font-medium text-ink">{Math.round(eqNow * 100)}%</span>
           </div>
         </div>
-        <GlideBars rows={sim.rows} label={describeGlide(sim.rows)} />
+        <GlideBars rows={sim.rows} label={describeGlide(sim.rows, lang)} lang={lang} />
         <div className="flex flex-wrap gap-4 text-[12px] text-ink-2">
-          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-accent" />Debt fund</span>
-          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-blue" />Equity</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-accent" />{T.debtFund}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-blue" />{T.equity}</span>
         </div>
         <p className="text-[14px] leading-relaxed text-mute">
-          {describeGlide(sim.rows)}
+          {describeGlide(sim.rows, lang)}
         </p>
       </Reveal>
     </div>
@@ -327,11 +333,12 @@ export function PlanStep({ p, sp, plan, monthly }) {
 
 /* ---------------- 4 · Moments ---------------- */
 export function MomentsStep({ p, lang, done, onOpen, history, onUndo, askProps, monthly, plan }) {
+  const T = tr(lang);
   return (
     <div className="flex flex-col gap-8">
       <Reveal className="flex flex-col gap-2">
-        <H2>When life tests the plan</H2>
-        <p className="text-[16px] leading-relaxed text-mute">Pick an event. We'll show what changes and ask before anything moves.</p>
+        <H2>{T.momH}</H2>
+        <p className="text-[16px] leading-relaxed text-mute">{T.momSub}</p>
       </Reveal>
       {(
         <ul className="flex flex-col">
@@ -342,7 +349,7 @@ export function MomentsStep({ p, lang, done, onOpen, history, onUndo, askProps, 
                 <button onClick={() => onOpen(k)} className="press flex min-h-16 w-full items-center gap-4 py-3 text-left">
                   <span className="grid size-11 shrink-0 place-items-center rounded-full bg-accent-wash text-accent-strong"><Icon size={20} /></span>
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span lang={lang} className="text-[16px] font-medium text-ink">{momentLabel(k, p.item, lang)}</span>
+                    <span lang={lang} className="text-[16px] font-medium text-ink">{momentLabel(k, itemName(p.item, lang), lang)}</span>
                     <span className="text-[12px] text-mute">{momentWhen(k, p.months, lang)}</span>
                   </span>
                   {done[k] && <Badge tone="good"><CheckCircle size={13} weight="fill" />{done[k]}</Badge>}
@@ -356,21 +363,21 @@ export function MomentsStep({ p, lang, done, onOpen, history, onUndo, askProps, 
 
       {history.length > 0 && (
         <div className="flex flex-col gap-2">
-          <SubHead>You approved</SubHead>
+          <SubHead>{T.approvedH}</SubHead>
           <ul className="flex flex-col divide-y divide-line">
             {history.map((h, i) => (
               <li key={h.id} className="flex min-h-12 items-center justify-between gap-3 text-[14px]">
                 <span className="text-ink-2"><span lang={lang}>{h.label}</span> · <span className="num font-medium text-ink">{h.text}</span></span>
-                {i === 0 && <button onClick={onUndo} className="press min-h-10 rounded px-2 text-[14px] font-medium text-accent-strong">Undo</button>}
+                {i === 0 && <button onClick={onUndo} className="press min-h-10 rounded px-2 text-[14px] font-medium text-accent-strong">{T.undo}</button>}
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      <AskBox {...askProps} lang={lang} item={p.item} />
+      <AskBox {...askProps} lang={lang} item={itemName(p.item, lang)} />
 
-      <StartOnGroww monthly={monthly} plan={plan} item={p.item} lang={lang} />
+      <StartOnGroww monthly={monthly} plan={plan} item={itemName(p.item, lang)} lang={lang} />
     </div>
   );
 }
@@ -379,24 +386,23 @@ export const GROWW_SIGNUP = "https://groww.in/login";
 export const GROWW_DEBT_FUNDS = "https://groww.in/mutual-funds/category/best-debt-mutual-funds";
 
 export function StartOnGroww({ monthly, item, lang }) {
-  const H = lang === "hi";
   return (
     <section id="start-on-groww" aria-labelledby="start-h" className="flex flex-col gap-5 overflow-hidden rounded-[var(--radius-card)] bg-accent-wash p-5 sm:p-6">
       <div className="flex items-start gap-4">
         <img src="/groww/mutual-funds.webp" alt="" className="size-14 shrink-0" />
         <div className="flex flex-col gap-1">
-          <h3 id="start-h" lang={lang} className="text-[20px] leading-tight font-medium text-ink">{H ? "इस प्लान को Groww पर शुरू करें" : "Start this plan on Groww"}</h3>
+          <h3 id="start-h" lang={lang} className="text-[20px] leading-tight font-medium text-ink">{tr(lang).startH}</h3>
           <p lang={lang} className="text-[14px] leading-relaxed text-ink-2">
-            {H ? `${inr(monthly)} महीने की SIP से आपका ${item} लक्ष्य शुरू होता है। खाता खोलना मुफ़्त और पेपरलेस है।` : `Your ${String(item).toLowerCase()} starts with a ${inr(monthly)} monthly SIP. Opening an account is free and paperless.`}
+            {tr(lang).startSub(String(item), monthly)}
           </p>
         </div>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         <a href={GROWW_SIGNUP} target="_blank" rel="noopener noreferrer" className="press inline-flex h-12 items-center sm:flex-1 justify-center gap-2 rounded-[var(--radius-control)] bg-accent px-5 text-[16px] font-medium text-white hover:bg-accent-hover">
-          {H ? "मुफ़्त खाता खोलें" : "Open a free account"}<ArrowUpRight size={18} />
+          {tr(lang).openAcc}<ArrowUpRight size={18} />
         </a>
         <a href={GROWW_DEBT_FUNDS} target="_blank" rel="noopener noreferrer" className="press inline-flex h-12 items-center sm:flex-1 justify-center gap-2 rounded-[var(--radius-control)] border border-accent/40 bg-surface px-5 text-[16px] font-medium text-accent-strong hover:border-accent">
-          {H ? "Groww पर हूँ, SIP शुरू करें" : "I use Groww, start SIP"}<ArrowUpRight size={18} />
+          {tr(lang).haveGroww}<ArrowUpRight size={18} />
         </a>
       </div>
     </section>
@@ -405,22 +411,21 @@ export function StartOnGroww({ monthly, item, lang }) {
 
 export function AskBox({ lang, onAsk, answer, asking, item = "goal" }) {
   const [q, setQ] = useState("");
-  const chips = lang === "hi"
-    ? ["सारा पैसा इक्विटी में डाल दूँ?", `${item} अभी ले लूँ?`, "बाज़ार गिरा तो?"]
-    : ["Move everything to equity?", `Buy the ${String(item).toLowerCase()} now instead?`, "What if markets crash?"];
+  const T = tr(lang);
+  const chips = T.chips(String(item));
   const send = (text) => { const t = (text ?? q).trim(); if (t) { onAsk(t); setQ(""); } };
   return (
     <section className="flex flex-col gap-4 rounded-[var(--radius-card)] bg-paper-2 p-4" aria-labelledby="ask-h">
-      <h3 id="ask-h" className="text-[18px] font-medium">Ask about your plan</h3>
+      <h3 id="ask-h" lang={lang} className="text-[18px] font-medium">{T.askH}</h3>
       <div className="flex flex-wrap gap-2">
         {chips.map((c) => (
           <button key={c} lang={lang} onClick={() => send(c)} disabled={asking} className="press min-h-9 rounded-full border border-line bg-surface px-3.5 text-[14px] text-ink hover:border-accent disabled:opacity-50">{c}</button>
         ))}
       </div>
       <form className="relative" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <label htmlFor="ask" className="sr-only">Your question</label>
-        <input id="ask" value={q} onChange={(e) => setQ(e.target.value)} placeholder={lang === "hi" ? "अपना सवाल लिखें" : "Type your question"} className={`${inputCls} pr-14`} maxLength={280} />
-        <button type="submit" disabled={asking || !q.trim()} aria-label="Ask" className="press absolute top-1.5 right-1.5 grid size-9 place-items-center rounded-[6px] bg-accent text-white disabled:opacity-40">
+        <label htmlFor="ask" className="sr-only">{T.askLabel}</label>
+        <input id="ask" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T.askPh} className={`${inputCls} pr-14`} maxLength={280} />
+        <button type="submit" disabled={asking || !q.trim()} aria-label={T.askBtn} className="press absolute top-1.5 right-1.5 grid size-9 place-items-center rounded-[6px] bg-accent text-white disabled:opacity-40">
           <ArrowUp size={18} weight="bold" />
         </button>
       </form>

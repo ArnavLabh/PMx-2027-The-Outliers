@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Microphone, Stop } from "@phosphor-icons/react";
+import { tr } from "@/lib/i18n";
 
 const RATE = 16000;
 const MAX_SECONDS = 15;
@@ -37,6 +38,7 @@ const toBase64 = (buf) => {
 
 // Tap to talk, tap again to stop. The recording is transcribed on the server.
 export function VoiceInput({ lang = "en", onFinal, onError }) {
+  const T = tr(lang);
   const [supported, setSupported] = useState(false);
   const [state, setState] = useState("idle"); // idle | listening | working
   const [secs, setSecs] = useState(0);
@@ -62,16 +64,16 @@ export function VoiceInput({ lang = "en", onFinal, onError }) {
   const finish = async () => {
     const r = stopAll();
     if (!r) return;
-    if (Date.now() - r.started < 700 || !r.chunks.length) { setState("idle"); onError?.("Speak for a moment longer, then tap stop."); return; }
+    if (Date.now() - r.started < 700 || !r.chunks.length) { setState("idle"); onError?.(T.vShort); return; }
     setState("working");
     try {
       const audio = toBase64(toWav(r.chunks, r.ctx.sampleRate));
       const res = await fetch("/api/transcribe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ audio, lang }) });
       const data = await res.json();
       if (data.text) onFinal?.(data.text);
-      else onError?.("Didn't catch that. Try again, or type your goal.");
+      else onError?.(T.vMiss);
     } catch {
-      onError?.("Voice isn't available right now. Type your goal instead.");
+      onError?.(T.vDown);
     } finally {
       setState("idle");
     }
@@ -100,7 +102,7 @@ export function VoiceInput({ lang = "en", onFinal, onError }) {
       setSecs(0);
       setState("listening");
     } catch (e) {
-      onError?.(e?.name === "NotAllowedError" ? "Allow microphone access in your browser to speak your goal." : "Couldn't reach a microphone on this device.");
+      onError?.(e?.name === "NotAllowedError" ? T.vAllow : T.vNoMic);
     }
   };
 
@@ -109,12 +111,12 @@ export function VoiceInput({ lang = "en", onFinal, onError }) {
   return (
     <div className="flex items-center gap-2">
       {listening && <span className="num text-[12px] font-medium text-accent-strong" aria-live="polite">0:{String(secs).padStart(2, "0")}</span>}
-      {state === "working" && <span className="text-[12px] text-mute" aria-live="polite">Listening back…</span>}
+      {state === "working" && <span className="text-[12px] text-mute" aria-live="polite">{T.vBusy}</span>}
       <button
         type="button"
         onClick={listening ? finish : start}
         disabled={state === "working"}
-        aria-label={listening ? "Stop and use what I said" : "Speak your goal"}
+        aria-label={listening ? T.vStop : T.vStart}
         aria-pressed={listening}
         className={`press relative grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-60 ${listening ? "bg-accent text-white" : "bg-accent-wash text-accent-strong hover:bg-accent-wash-2"}`}
       >

@@ -1,4 +1,5 @@
 "use client";
+import { itemName } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { Question } from "@phosphor-icons/react";
 import { Sheet, Button, CountUp } from "./ui";
@@ -13,7 +14,8 @@ export function MomentSheet({ result, p, lang, setLang, onClose, onApprove }) {
   useEffect(() => { setWhy(null); setLoading(false); }, [result?.key, lang]);
   if (!result) return <Sheet open={false} onClose={onClose} />;
   const t = UI[lang];
-  const c = momentCopy(result, p, lang);
+  const pl = { ...p, item: itemName(p.item, lang) };
+  const c = momentCopy(result, pl, lang);
   const changed = Math.abs(result.after.end - result.before.end) > 1 || result.after.target !== result.before.target;
   const newMonthly = c.needsApproval && c.newMonthly !== result.C;
 
@@ -23,7 +25,7 @@ export function MomentSheet({ result, p, lang, setLang, onClose, onApprove }) {
       const r = await fetch("/api/explain", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ facts: momentFacts(result, p, c), lang, fallback: c.why }),
+        body: JSON.stringify({ facts: momentFacts(result, pl, c), lang, fallback: c.why }),
       });
       const j = await r.json();
       setWhy(j.text || c.why);
