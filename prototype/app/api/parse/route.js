@@ -30,7 +30,7 @@ export async function POST(req) {
       item: ai.item || rules.item,
       priceToday: rules.priceToday ?? (hasDigits ? ai.priceToday : null),
       months: rules.months ?? ai.months,
-      inflation: ai.inflation ?? rules.inflation,
+      inflation: rules.item !== "Goal" ? rules.inflation : ai.inflation ?? rules.inflation,
       source: "ai",
     };
     const out = { goal, source: "ai", model };

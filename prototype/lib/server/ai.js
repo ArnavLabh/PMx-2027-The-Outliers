@@ -2,8 +2,8 @@
 // The API key lives in the GEMINI_API_KEY env var on the server and never reaches the browser.
 import "server-only";
 
-// Best free-tier text models first (Google pricing page, Dec 2026). Override with GEMINI_MODELS.
-const MODELS = (process.env.GEMINI_MODELS || process.env.GEMINI_MODEL || "gemini-helium,gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite")
+// Fastest free-tier model first; the larger ones only step in if it is busy. Override with GEMINI_MODELS.
+const MODELS = (process.env.GEMINI_MODELS || "gemini-3.5-flash-lite,gemini-3.8-flash,gemini-helium")
   .split(",").map((m) => m.trim()).filter(Boolean);
 const KEY = process.env.GEMINI_API_KEY || "";
 
@@ -34,16 +34,16 @@ export function setCached(k, v) {
 
 export const hasKey = () => Boolean(KEY);
 
-async function callModel(model, { system, prompt, json, maxTokens, timeoutMs, thinking }) {
+async function callModel(model, { system, prompt, parts, json, maxTokens, timeoutMs, thinking }) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const generationConfig = { temperature: 0.3, maxOutputTokens: maxTokens, ...(json ? { responseMimeType: "application/json" } : {}) };
-    if (thinking) generationConfig.thinkingConfig = { thinkingLevel: "low" };
+    if (thinking) generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": KEY },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig }),
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: parts || [{ text: prompt }] }], generationConfig }),
       signal: ctrl.signal,
     });
     if (!res.ok) {
@@ -61,16 +61,16 @@ async function callModel(model, { system, prompt, json, maxTokens, timeoutMs, th
 }
 
 // Try each model in order; skip ones that recently failed hard. Total time stays under ~20s.
-export async function gemini({ system, prompt, json = false, maxTokens = 1024, timeoutMs = 7000 }) {
+export async function gemini({ system, prompt, parts, json = false, maxTokens = 1024, timeoutMs = 6000 }) {
   if (!KEY) throw new Error("no-key");
   const started = Date.now();
   const errors = [];
   for (const model of MODELS) {
     if ((cooldown.get(model) || 0) > Date.now()) continue;
-    if (Date.now() - started > 18000) break;
+    if (Date.now() - started > 15000) break;
     for (const thinking of [true, false]) {
       try {
-        const text = await callModel(model, { system, prompt, json, maxTokens, timeoutMs, thinking });
+        const text = await callModel(model, { system, prompt, parts, json, maxTokens, timeoutMs, thinking });
         return { text, model };
       } catch (e) {
         errors.push(`${model}${thinking ? "+t" : ""}:${e.message}`);

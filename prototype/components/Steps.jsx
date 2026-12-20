@@ -1,13 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   CheckCircle, WarningCircle, TrendUp, TrendDown, Tag, Bank, Receipt, Briefcase, Coins,
-  CaretRight, ShieldCheck, Clock, Scissors, PlusCircle, CreditCard, ArrowUp,
-} from "@phosphor-icons/react";
+  CaretRight, ShieldCheck, Clock, Scissors, PlusCircle, CreditCard, ArrowUp, ArrowUpRight } from "@phosphor-icons/react";
 import { Button, Badge, Field, inputCls, Toggle, CountUp } from "./ui";
 import { PathChart, GlideBars, GapBars, ProgressRing } from "./PathChart";
-import { inr, pct } from "@/lib/format";
+import { inr, pct, priceTrend } from "@/lib/format";
 import { momentLabel, momentWhen, describeGlide } from "@/lib/copy";
 import { MOMENT_KEYS } from "@/lib/engine";
 import { VoiceInput } from "./VoiceInput";
@@ -36,6 +35,41 @@ function SubHead({ children }) {
   return <h3 className="text-[18px] leading-snug font-medium text-ink">{children}</h3>;
 }
 
+/* ---------------- Price change ---------------- */
+function PriceChange({ p, setP, error }) {
+  const usual = p.usualInflation ?? 0.05;
+  const derived = p.inflation === 0 ? "same" : p.inflation === usual ? "usual" : "own";
+  const [mode, setMode] = useState(derived);
+  useEffect(() => { if (derived !== "own") setMode(derived); }, [derived]);
+  const pick = (m) => {
+    setMode(m);
+    if (m === "same") setP({ ...p, inflation: 0 });
+    if (m === "usual") setP({ ...p, inflation: usual });
+  };
+  const opts = [["same", "Same price"], ["usual", `Usual rise · ${Math.round(usual * 1000) / 10}%`], ["own", "My own"]];
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-[13px] text-ink-2">Will it cost more by then?</legend>
+      <div role="radiogroup" className="grid grid-cols-3 gap-1 rounded-[var(--radius-control)] bg-paper-2 p-1">
+        {opts.map(([k, l]) => (
+          <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => pick(k)}
+            className={`press min-h-10 rounded-[6px] px-2 text-[13px] font-medium ${mode === k ? "bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-ink-2 hover:text-ink"}`}>{l}</button>
+        ))}
+      </div>
+      {mode === "own" && (
+        <Field id="infl" label="Change a year (%)" error={error}>
+          <input id="infl" inputMode="decimal" type="number" step="0.5" min={-10} max={15} className={`${inputCls} num`} autoFocus
+            value={p.inflation === "" ? "" : Math.round(p.inflation * 1000) / 10}
+            onChange={(e) => setP({ ...p, inflation: e.target.value === "" || e.target.value === "-" ? "" : Number(e.target.value) / 100 })} />
+        </Field>
+      )}
+      <p className="text-[12px] leading-relaxed text-mute">
+        {mode === "same" ? "We'll plan for today's price." : mode === "usual" ? `What ${String(p.item || "this").toLowerCase()} prices usually do in a year. You can change it.` : "Use a minus if you expect the price to fall."}
+      </p>
+    </fieldset>
+  );
+}
+
 /* ---------------- 1 · Goal ---------------- */
 export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, readSource, errors, lang }) {
   const [voiceErr, setVoiceErr] = useState(null);
@@ -58,7 +92,7 @@ export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, read
             placeholder="A laptop for about ₹70,000 by December 2027"
           />
           <div className="absolute right-2 bottom-2">
-            <VoiceInput lang={lang} onText={setGoalText} onFinal={(t) => onRead(t)} onError={setVoiceErr} />
+            <VoiceInput lang={lang} onFinal={(t) => { setGoalText(t); onRead(t); }} onError={setVoiceErr} />
           </div>
         </div>
         {voiceErr && <p role="alert" className="text-[12px] text-neg-strong">{voiceErr}</p>}
@@ -80,7 +114,7 @@ export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, read
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-            <Field id="item" label="Goal">
+            <Field id="item" label="Goal" className="col-span-2">
               <input id="item" className={inputCls} value={p.item} onChange={(e) => setP({ ...p, item: e.target.value })} />
             </Field>
             <Field id="price" label="Price today (₹)" error={errors.priceToday}>
@@ -89,12 +123,9 @@ export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, read
             <Field id="months" label="Months away" error={errors.months}>
               <input id="months" inputMode="numeric" type="number" min={6} max={36} className={`${inputCls} num`} value={p.months} onChange={num("months")} aria-invalid={!!errors.months} />
             </Field>
-            <Field id="infl" label="Price rise a year (%)">
-              <input id="infl" inputMode="decimal" type="number" step="0.5" className={`${inputCls} num`} value={p.inflation === "" ? "" : Math.round(p.inflation * 1000) / 10}
-                onChange={(e) => setP({ ...p, inflation: e.target.value === "" ? "" : Number(e.target.value) / 100 })} />
-            </Field>
           </div>
         )}
+        {!reading && <PriceChange p={p} setP={setP} error={errors.inflation} />}
       </Reveal>
 
       <Reveal i={3} className="flex flex-col gap-4">
@@ -172,7 +203,7 @@ export function CheckStep({ p, sp, choice, setChoice }) {
       <Reveal className="flex flex-col gap-1">
         <p className="text-[14px] text-mute">Your {String(p.item).toLowerCase()} will cost</p>
         <CountUp value={sp.target} format={inr} className="text-[36px] leading-tight font-medium text-ink" />
-        <p className="text-[14px] text-mute">in {p.months} months · {inr(p.priceToday)} today, up {pct(p.inflation)} a year</p>
+        <p className="text-[14px] text-mute">in {p.months} months · {inr(p.priceToday)} today, {priceTrend(p.inflation)}</p>
       </Reveal>
 
       <Reveal i={1}>
@@ -295,7 +326,7 @@ export function PlanStep({ p, sp, plan, monthly }) {
 }
 
 /* ---------------- 4 · Moments ---------------- */
-export function MomentsStep({ p, lang, done, onOpen, history, onUndo, askProps }) {
+export function MomentsStep({ p, lang, done, onOpen, history, onUndo, askProps, monthly, plan }) {
   return (
     <div className="flex flex-col gap-8">
       <Reveal className="flex flex-col gap-2">
@@ -338,7 +369,37 @@ export function MomentsStep({ p, lang, done, onOpen, history, onUndo, askProps }
       )}
 
       <AskBox {...askProps} lang={lang} item={p.item} />
+
+      <StartOnGroww monthly={monthly} plan={plan} item={p.item} lang={lang} />
     </div>
+  );
+}
+
+export const GROWW_SIGNUP = "https://groww.in/login";
+export const GROWW_DEBT_FUNDS = "https://groww.in/mutual-funds/category/best-debt-mutual-funds";
+
+export function StartOnGroww({ monthly, item, lang }) {
+  const H = lang === "hi";
+  return (
+    <section id="start-on-groww" aria-labelledby="start-h" className="flex flex-col gap-5 overflow-hidden rounded-[var(--radius-card)] bg-accent-wash p-5 sm:p-6">
+      <div className="flex items-start gap-4">
+        <img src="/groww/mutual-funds.webp" alt="" className="size-14 shrink-0" />
+        <div className="flex flex-col gap-1">
+          <h3 id="start-h" lang={lang} className="text-[20px] leading-tight font-medium text-ink">{H ? "इस प्लान को Groww पर शुरू करें" : "Start this plan on Groww"}</h3>
+          <p lang={lang} className="text-[14px] leading-relaxed text-ink-2">
+            {H ? `${inr(monthly)} महीने की SIP से आपका ${item} लक्ष्य शुरू होता है। खाता खोलना मुफ़्त और पेपरलेस है।` : `Your ${String(item).toLowerCase()} starts with a ${inr(monthly)} monthly SIP. Opening an account is free and paperless.`}
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <a href={GROWW_SIGNUP} target="_blank" rel="noopener noreferrer" className="press inline-flex h-12 items-center sm:flex-1 justify-center gap-2 rounded-[var(--radius-control)] bg-accent px-5 text-[16px] font-medium text-white hover:bg-accent-hover">
+          {H ? "मुफ़्त खाता खोलें" : "Open a free account"}<ArrowUpRight size={18} />
+        </a>
+        <a href={GROWW_DEBT_FUNDS} target="_blank" rel="noopener noreferrer" className="press inline-flex h-12 items-center sm:flex-1 justify-center gap-2 rounded-[var(--radius-control)] border border-accent/40 bg-surface px-5 text-[16px] font-medium text-accent-strong hover:border-accent">
+          {H ? "Groww पर हूँ, SIP शुरू करें" : "I use Groww, start SIP"}<ArrowUpRight size={18} />
+        </a>
+      </div>
+    </section>
   );
 }
 

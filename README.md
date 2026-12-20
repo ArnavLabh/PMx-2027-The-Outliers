@@ -19,7 +19,7 @@ npm test      # engine vs model checks
 
 1. Import this repository in Vercel.
 2. Set **Root Directory** to `prototype`.
-3. Add the environment variable `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`, default `gemini-flash-latest`).
+3. Add the environment variable `GEMINI_API_KEY`. Optional: `GEMINI_MODELS`, a comma-separated model order (default `gemini-3.5-flash-lite,gemini-3.8-flash,gemini-helium`).
 4. Deploy.
 
 Concept work for a case competition; not an official Groww product.

@@ -7,6 +7,7 @@ export const DEFAULTS = {
   item: "Bike",
   priceToday: 120000,
   inflation: 0.05,
+  usualInflation: 0.05,
   months: 24,
   savings: 40000,
   capacity: 3000,

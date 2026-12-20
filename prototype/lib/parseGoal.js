@@ -37,7 +37,7 @@ export function cleanGoal(g, fallback) {
   if (g.item && typeof g.item === "string") out.item = g.item.slice(0, 40);
   if (Number.isFinite(g.priceToday) && g.priceToday >= 1000 && g.priceToday <= 5e7) out.priceToday = Math.round(g.priceToday);
   if (Number.isFinite(g.months) && g.months >= 6 && g.months <= 36) out.months = Math.round(g.months);
-  if (Number.isFinite(g.inflation) && g.inflation >= 0 && g.inflation <= 0.15) out.inflation = Math.round(g.inflation * 1000) / 1000;
+  if (Number.isFinite(g.inflation) && g.inflation >= -0.1 && g.inflation <= 0.15) out.inflation = Math.round(g.inflation * 1000) / 1000;
   return out;
 }
 

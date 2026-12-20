@@ -28,9 +28,9 @@ export function Badge({ tone = "neutral", children, className = "" }) {
   return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium ${t} ${className}`}>{children}</span>;
 }
 
-export function Field({ id, label, help, error, children }) {
+export function Field({ id, label, help, error, children, className = "" }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className={`flex min-w-0 flex-col gap-1.5 ${className}`}>
       <label htmlFor={id} className="text-[14px] text-mute">{label}</label>
       {children}
       {error ? <p role="alert" className="text-[12px] text-neg-strong">{error}</p> : help ? <p className="text-[12px] text-mute">{help}</p> : null}

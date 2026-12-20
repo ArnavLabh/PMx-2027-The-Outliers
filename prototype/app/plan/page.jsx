@@ -11,7 +11,7 @@ import { Button, Sheet, Toast } from "@/components/ui";
 import { GoalStep, CheckStep, PlanStep, MomentsStep } from "@/components/Steps";
 import { MomentSheet } from "@/components/MomentSheet";
 import { Summary } from "@/components/Summary";
-import { GoalsLockup } from "@/components/Brand";
+import { GoalsLockup, TeamFooter } from "@/components/Brand";
 
 const STEPS = ["goal", "check", "plan", "moments"];
 const TITLES = ["Your goal", "Will you make it?", "Your plan", "Stay on track"];
@@ -24,7 +24,7 @@ function validate(p) {
   if (!(p.savings >= 0)) e.savings = "Enter 0 if none yet";
   if (!(p.capacity >= 0)) e.capacity = "Enter an amount";
   if (!(p.income > 0)) e.income = "Enter your pay";
-  if (!(p.inflation >= 0 && p.inflation <= 0.15)) e.inflation = "0% to 15%";
+  if (!(p.inflation >= -0.1 && p.inflation <= 0.15)) e.inflation = "Between -10% and 15%";
   return e;
 }
 
@@ -98,7 +98,7 @@ export default function PlanFlow() {
     } catch {
       g = parseGoalRules(text);
     }
-    setP((prev) => ({ ...prev, item: g.item && g.item !== "Goal" ? g.item : prev.item, priceToday: g.priceToday ?? "", months: g.months ?? "", inflation: g.inflation ?? prev.inflation }));
+    setP((prev) => ({ ...prev, item: g.item && g.item !== "Goal" ? g.item : prev.item, priceToday: g.priceToday ?? "", months: g.months ?? "", inflation: g.inflation ?? prev.inflation, usualInflation: g.inflation ?? prev.usualInflation }));
     setReadSource(true);
     setReading(false);
     setPlan(null); setMonthly(null); setHistory([]); setDone({});
@@ -154,7 +154,7 @@ export default function PlanFlow() {
     { label: "Check if I'll make it", go: () => valid && go(1), disabled: !valid },
     { label: choice === "balanced" ? "Continue with Balanced" : "Continue with Safe plan", go: () => setApproveOpen(true), disabled: !sp },
     { label: "See what happens when life changes", go: () => go(3), disabled: !plan },
-    null,
+    { label: "Start this plan on Groww", go: () => document.getElementById("start-on-groww")?.scrollIntoView({ behavior: "smooth", block: "center" }), disabled: false, mobileOnly: true },
   ][step];
   const canVisit = (i) => i === 0 || (i === 1 && valid) || (i >= 2 && plan);
 
@@ -171,7 +171,7 @@ export default function PlanFlow() {
         {step === 1 && sp && <CheckStep p={p} sp={sp} choice={choice} setChoice={setChoice} />}
         {step === 2 && sp && plan && <PlanStep p={p} sp={sp} plan={plan} monthly={monthly} />}
         {step === 3 && sp && plan && (
-          <MomentsStep p={p} lang={lang} done={done} onOpen={setMomentKey} history={history} onUndo={undo} askProps={{ onAsk: ask, answer, asking }} />
+          <MomentsStep p={p} lang={lang} done={done} onOpen={setMomentKey} history={history} onUndo={undo} askProps={{ onAsk: ask, answer, asking }} monthly={monthly} plan={plan} />
         )}
       </motion.div>
     </AnimatePresence>
@@ -238,14 +238,14 @@ export default function PlanFlow() {
       </header>
 
       <div className="mx-auto max-w-[1200px] lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-8 lg:px-8 lg:py-8">
-        <main className="bg-surface px-4 pt-4 pb-32 lg:rounded-[16px] lg:border lg:border-line lg:px-10 lg:pt-9 lg:pb-9">
+        <main className="bg-surface px-4 pt-4 pb-10 lg:rounded-[16px] lg:border lg:border-line lg:px-10 lg:pt-9 lg:pb-9">
           {step > 0 && (
             <button onClick={() => go(step - 1)} className="press mb-4 hidden h-9 items-center gap-1.5 rounded-full pr-3 text-[14px] font-medium text-ink-2 hover:text-ink lg:inline-flex">
               <ArrowLeft size={18} />Back
             </button>
           )}
           {stepContent}
-          {cta && (
+          {cta && !cta.mobileOnly && (
             <div className="mt-10 hidden border-t border-line pt-6 lg:flex lg:justify-end">
               <Button className="min-w-[280px]" onClick={cta.go} disabled={cta.disabled}>{cta.label}<ArrowRight size={18} /></Button>
             </div>
@@ -257,6 +257,8 @@ export default function PlanFlow() {
           </div>
         </aside>
       </div>
+
+      <TeamFooter className="mb-24 bg-surface lg:mb-0 lg:bg-transparent" />
 
       {cta && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { GoalPreview } from "@/components/GoalPreview";
-import { GoalsLockup } from "@/components/Brand";
+import { GoalsLockup, ConceptTag, TeamFooter } from "@/components/Brand";
 
 const STEPS = [
   ["Tell us your goal", "A bike, a laptop, a trip. In English or Hindi."],
@@ -13,7 +13,7 @@ export default function Home() {
     <div className="flex min-h-[100dvh] flex-col bg-paper">
       <header className="mx-auto flex h-16 w-full max-w-[1120px] items-center justify-between px-4 sm:px-6">
         <GoalsLockup size="lg" />
-        <span className="rounded-full border border-line px-3 py-1 text-[12px] font-medium text-mute">PMx 2027 concept</span>
+        <ConceptTag />
       </header>
 
       <main className="mx-auto grid w-full max-w-[1120px] flex-1 grid-cols-1 items-center gap-14 px-4 pt-6 pb-10 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,420px)] md:gap-12 md:pt-12">
@@ -52,6 +52,7 @@ export default function Home() {
           ))}
         </ol>
       </section>
+      <TeamFooter max="max-w-[1120px]" />
     </div>
   );
 }

@@ -2,7 +2,7 @@
 import { CheckCircle, WarningCircle, Target } from "@phosphor-icons/react";
 import { PathChart, ProgressRing } from "./PathChart";
 import { Badge } from "./ui";
-import { inr, pct } from "@/lib/format";
+import { inr, pct, priceTrend } from "@/lib/format";
 
 // Desktop side panel: the goal and the live plan, always in view.
 export function Summary({ p, sp, plan, monthly, history, lang, step = 0 }) {
@@ -56,7 +56,7 @@ export function Summary({ p, sp, plan, monthly, history, lang, step = 0 }) {
           <div className="flex min-w-0 flex-col gap-1">
             <span className="text-[14px] text-mute">{p.item}</span>
             <span className="num text-[24px] leading-tight font-medium text-ink">{inr(sp.target)}</span>
-            <span className="text-[13px] text-mute">in {p.months} months · {inr(p.priceToday)} today, up {pct(p.inflation)} a year</span>
+            <span className="text-[13px] text-mute">in {p.months} months · {inr(p.priceToday)} today, {priceTrend(p.inflation)}</span>
           </div>
         </div>
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[12px] border border-line bg-line text-[13px]">
