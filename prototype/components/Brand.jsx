@@ -7,7 +7,7 @@ export function GoalsLockup({ href = "/", size = "md" }) {
   return (
     <Link href={href} aria-label="Groww Goals home" className="flex items-center gap-1.5">
       <img src="/groww/logo.webp" alt="Groww" className={`${h} w-auto`} />
-      <span className={`${t} relative top-[2px] leading-none font-medium tracking-[-0.01em] text-accent`}>Goals</span>
+      <span className={`${t} relative ${size === "lg" ? "top-[1px]" : "top-[2px]"} leading-none font-medium tracking-[-0.01em] text-accent`}>Goals</span>
     </Link>
   );
 }
