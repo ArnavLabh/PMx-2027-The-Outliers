@@ -104,11 +104,23 @@ export function allowedNumbers(facts) {
   return set;
 }
 
+// Rupee amounts and percentages must match the facts exactly. Plain small counts
+// ("2 months", "the last 6 months") are allowed, since they carry no money claim.
 export function numbersCheck(text, allowed) {
-  const bad = numbersIn(text).filter((n) => {
-    for (const a of allowed) if (Math.abs(a - n) <= Math.max(1, Math.abs(a) * 0.0005)) return false;
-    return true;
-  });
+  const t = toAscii(String(text));
+  const bad = [];
+  const re = /(₹|rs\.?\s*)?(\d[\d,]*(?:\.\d+)?)\s*(%|percent|प्रतिशत)?/gi;
+  let m;
+  while ((m = re.exec(t))) {
+    const n = parseFloat(m[2].replace(/,/g, ""));
+    if (Number.isNaN(n) || n === 0) continue;
+    const money = Boolean(m[1]) || n >= 100;
+    const percent = Boolean(m[3]);
+    if (!money && !percent && Number.isInteger(n) && n <= 36) continue;
+    let ok = false;
+    for (const a of allowed) if (Math.abs(a - n) <= Math.max(1, Math.abs(a) * 0.0005)) { ok = true; break; }
+    if (!ok) bad.push(n);
+  }
   return { ok: bad.length === 0, bad };
 }
 

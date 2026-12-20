@@ -32,7 +32,7 @@ export async function POST(req) {
   try {
     const { text, model } = await gemini({ system: SYSTEM(L), prompt: `Context: ${JSON.stringify(context)}\nQuestion: ${q}`, maxTokens: 800 });
     const check = numbersCheck(text, allowedNumbers({ context, fallback }));
-    if (!check.ok) return NextResponse.json({ text: fallback, source: "template", intent, note: "blocked-numbers" });
+    if (!check.ok) return NextResponse.json({ text: fallback, source: "template", intent, note: "blocked-numbers", bad: check.bad });
     const out = { text, source: "ai", intent, model };
     setCached(key, out);
     return NextResponse.json(out);
