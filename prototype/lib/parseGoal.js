@@ -12,7 +12,7 @@ const CATEGORY = [
 
 export const INFLATION_NOTE = "Team estimate by category; edit if you know better.";
 
-export function parseGoalRules(text) {
+export function parseGoalRules(text, now = new Date()) {
   const t = String(text || "");
   const cat = CATEGORY.find((c) => c.re.test(t));
   let price = null;
@@ -22,11 +22,7 @@ export function parseGoalRules(text) {
   if (lakh) price = parseFloat(lakh[1]) * 100000;
   else if (k) price = parseFloat(k[1]) * 1000;
   else if (rs) price = parseFloat(rs[1].replace(/,/g, ""));
-  let months = null;
-  const y = t.match(/(\d+(?:\.\d+)?)\s*(?:years?|yrs?|साल)/i);
-  const m = t.match(/(\d+)\s*(?:months?|mos?|महीने|महीना)/i);
-  if (y) months = Math.round(parseFloat(y[1]) * 12);
-  else if (m) months = parseInt(m[1], 10);
+  const months = monthsFromText(t, now);
   return {
     item: cat ? cat.item : "Goal",
     priceToday: price,
@@ -43,4 +39,38 @@ export function cleanGoal(g, fallback) {
   if (Number.isFinite(g.months) && g.months >= 6 && g.months <= 36) out.months = Math.round(g.months);
   if (Number.isFinite(g.inflation) && g.inflation >= 0 && g.inflation <= 0.15) out.inflation = Math.round(g.inflation * 1000) / 1000;
   return out;
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const HI_MONTHS = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
+
+// Months from today until the date the user describes: "2 years", "18 months", "next year",
+// "by December 2027", "Diwali 2028", "agle saal". Returns null when no timing is given.
+export function monthsFromText(t, now = new Date()) {
+  const s = String(t || "").toLowerCase();
+  const y = s.match(/(\d+(?:\.\d+)?)\s*(?:years?|yrs?|saal|साल)/);
+  const m = s.match(/(\d+)\s*(?:months?|mos?|mahine|महीने|महीना)/);
+  if (y) return Math.round(parseFloat(y[1]) * 12);
+  if (m) return parseInt(m[1], 10);
+  if (/\b(a|one|ek)\s+(year|saal)\b|एक साल/.test(s)) return 12;
+  if (/next year|agle saal|अगले साल/.test(s)) return 12;
+  if (/(half|six months?|6 months?)\b|छह महीने/.test(s)) return 6;
+  const cur = now.getFullYear() * 12 + now.getMonth();
+  const yr = s.match(/\b(20[2-4]\d)\b/);
+  const FULL = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  let mi = FULL.findIndex((full, k) => new RegExp("\\b(" + full + "|" + MONTHS[k] + (k === 8 ? "|sept" : "") + ")\\b").test(s));
+  if (mi === 4 && !yr) mi = -1; // "may" without a year is usually the verb
+  if (mi < 0) mi = HI_MONTHS.findIndex((mm) => s.includes(mm));
+  if (/diwali|दिवाली|दीवाली/.test(s)) mi = 9; // late October to November
+  if (mi >= 0) {
+    let year = yr ? parseInt(yr[1], 10) : now.getFullYear();
+    let diff = year * 12 + mi - cur;
+    if (!yr && diff <= 0) diff += 12;
+    return diff > 0 ? diff : null;
+  }
+  if (yr) {
+    const diff = parseInt(yr[1], 10) * 12 + 11 - cur; // "in 2028" = by end of that year
+    return diff > 0 ? diff : null;
+  }
+  return null;
 }

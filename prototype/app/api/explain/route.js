@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { gemini, allowCall, clientIp, getCached, setCached, hasKey, allowedNumbers, numbersCheck } from "@/lib/server/ai";
 
+export const maxDuration = 30;
+
 const SYSTEM = (lang) => `You explain one change in a young earner's savings plan inside an investing app.
 Write ${lang === "hi" ? "in simple Hindi (Devanagari script, Western digits 0-9)" : "in plain, warm English"}, 2 or 3 short sentences, under 60 words.
 Explain WHY the suggested step makes sense for reaching the goal on time.
@@ -17,10 +19,10 @@ export async function POST(req) {
     return NextResponse.json({ text: fallback, source: "template", note: hasKey() ? "rate-limited" : "no-key" });
   }
   try {
-    const text = await gemini({ system: SYSTEM(L), prompt: "Facts:\n" + JSON.stringify(facts, null, 1), maxTokens: 220 });
+    const { text, model } = await gemini({ system: SYSTEM(L), prompt: "Facts:\n" + JSON.stringify(facts, null, 1), maxTokens: 800 });
     const check = numbersCheck(text, allowedNumbers(facts));
     if (!check.ok) return NextResponse.json({ text: fallback, source: "template", note: "blocked-numbers", bad: check.bad });
-    const out = { text, source: "ai" };
+    const out = { text, source: "ai", model };
     setCached(key, out);
     return NextResponse.json(out);
   } catch (e) {

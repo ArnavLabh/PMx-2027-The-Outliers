@@ -137,7 +137,7 @@ export function startingPlan(p) {
   const badTopUp = badGap / Math.max(1, n - 12);
   const equityAllowed = riskMod(p) > 0 && badTopUp <= p.topUpMaxPct * p.income && n > 6;
   const friend = simulate(p, { wMode: "all", eqBase: p.retEquityLong, C1: p.capacity });
-  const friendDip = simulate(p, { wMode: "all", eqBase: p.retEquityLong, C1: p.capacity, shockM: SCENARIO_PARAMS.dip.month, shockSize: SCENARIO_PARAMS.dip.size });
+  const friendDip = simulate(p, { wMode: "all", eqBase: p.retEquityLong, C1: p.capacity, shockM: momentMonths(n).dip, shockSize: SCENARIO_PARAMS.dip.size });
   // levers at stated capacity, all debt
   let leverMonth = null;
   for (let m = n; m <= n + 24; m++) {
@@ -168,85 +168,106 @@ export function startingPlan(p) {
   };
 }
 
+// When each life event happens, relative to the goal date. For a 24-month goal this is
+// exactly the brief: rally by 12, dip at 18, price shock at 12, rate cut at 6, tax cut at 9,
+// pay gap 13-14, raise at 12.
+export function momentMonths(N) {
+  const half = Math.max(2, Math.round(N / 2));
+  return {
+    rally: half,
+    dip: N >= 12 ? N - 6 : Math.max(2, Math.round(N * 0.75)),
+    inflation: Math.min(12, half),
+    rateCut: Math.max(1, Math.min(6, Math.round(N / 4))),
+    gst: Math.max(1, Math.round(N * 0.375)),
+    jobLoss: Math.max(1, Math.min(half + 1, N - 3)),
+    raise: half,
+  };
+}
+
 // A moment: what happens if nothing changes, and what the engine proposes.
 export function runMoment(p, plan, key) {
   const base = plan === "balanced" ? { wMode: "glide" } : { wMode: "none" };
   const sp = startingPlan(p);
   const C = plan === "balanced" ? sp.balC : sp.safeC;
   const T = target(p);
+  const N = p.months;
+  const M = momentMonths(N);
+  const when = M[key];
   const hasEquity = plan === "balanced" && riskMod(p) > 0;
   const S = SCENARIO_PARAMS;
   const holdOr = (before, from, extra = {}) => {
-    if (before.status !== "short") return { action: "hold", after: before };
+    if (before.status !== "short") return { action: "hold", after: before, from };
     const after = simulate(p, { ...extra, C1: C, C2From: from, C2: "solve" });
-    return { action: "ask", after };
+    return { action: "ask", after, from };
   };
   let o, before, res, facts = {};
   switch (key) {
     case "rally": {
-      o = { ...base, C1: C, eqAlt: S.rally.ret, eqAltUntil: S.rally.month };
+      const annual = Math.pow(1 + S.rally.ret, 12 / when) - 1;
+      o = { ...base, C1: C, eqAlt: annual, eqAltUntil: when };
       before = simulate(p, o);
-      const m12 = before.rows[S.rally.month - 1].bal;
-      const k = mr(p.retDebt), rem = p.months - S.rally.month;
-      const lockTest = m12 * Math.pow(1 + k, rem) + C * (Math.pow(1 + k, rem) - 1) / k;
-      facts = { balAtCheck: m12, lockTest };
-      if (!hasEquity) { res = { action: "no-effect", after: before }; break; }
+      const bal = before.rows[when - 1].bal;
+      const k = mr(p.retDebt), rem = N - when;
+      const lockTest = bal * Math.pow(1 + k, rem) + C * (Math.pow(1 + k, rem) - 1) / k;
+      facts = { balAtCheck: bal, lockTest };
+      if (!hasEquity || before.rows.slice(0, when).every((r) => r.w === 0)) { res = { action: "no-effect", after: before }; break; }
       if (lockTest >= T) {
-        const after = simulate(p, { ...o, switchM: S.rally.month, C2From: S.rally.month + 1, C2: "solve" });
-        res = { action: "lock", after, keepEnd: lockTest };
+        const after = simulate(p, { ...o, switchM: when, C2From: when + 1, C2: "solve" });
+        res = { action: "lock", after, keepEnd: lockTest, from: when + 1 };
       } else res = { action: "hold", after: before };
       break;
     }
     case "dip": {
-      o = { ...base, C1: C, shockM: S.dip.month, shockSize: S.dip.size };
+      o = { ...base, C1: C, shockM: when, shockSize: S.dip.size };
       before = simulate(p, o);
       const plain = simulate(p, { ...base, C1: C });
-      facts = { loss: plain.rows[S.dip.month - 1].bal - before.rows[S.dip.month - 1].bal, equityShare: before.rows[S.dip.month - 1].w };
-      res = !hasEquity ? { action: "no-effect", after: before } : holdOr(before, S.dip.month + 1, o);
+      facts = { loss: plain.rows[when - 1].bal - before.rows[when - 1].bal, equityShare: before.rows[when - 1].w, monthsLeft: N - when };
+      res = !hasEquity || facts.equityShare === 0 ? { action: "no-effect", after: before } : holdOr(before, when + 1, o);
       break;
     }
     case "inflation": {
-      const T2 = p.priceToday * (1 + S.inflation.y1) * Math.pow(1 + p.inflation, (p.months - 12) / 12);
+      const T2 = p.priceToday * Math.pow(1 + S.inflation.y1, when / 12) * Math.pow(1 + p.inflation, (N - when) / 12);
       o = { ...base, C1: C, target: T2 };
       before = simulate(p, o);
       facts = { newTarget: T2, oldTarget: T };
-      res = holdOr(before, S.inflation.detect + 1, o);
+      res = holdOr(before, when + 1, o);
       break;
     }
     case "rateCut": {
-      o = { ...base, C1: C, debtCut: S.rateCut.cut, debtCutFrom: S.rateCut.month + 1 };
+      o = { ...base, C1: C, debtCut: S.rateCut.cut, debtCutFrom: when + 1 };
       before = simulate(p, o);
-      res = holdOr(before, S.rateCut.month + 1, o);
+      res = holdOr(before, when + 1, o);
       break;
     }
     case "gst": {
       const T3 = T * (1 - S.gst.cut);
       o = { ...base, C1: C, target: T3 };
       before = simulate(p, o);
-      const after = simulate(p, { ...o, switchM: S.gst.month, C2From: S.gst.month + 1, C2: "solve" });
-      const keep = simulate(p, { ...o, switchM: S.gst.month });
+      const after = simulate(p, { ...o, switchM: when, C2From: when + 1, C2: "solve" });
+      const keep = simulate(p, { ...o, switchM: when });
       facts = { newTarget: T3, oldTarget: T };
-      res = { action: "derisk", after, keepEnd: keep.end };
+      res = { action: "derisk", after, keepEnd: keep.end, from: when + 1 };
       break;
     }
     case "jobLoss": {
-      const z = { zeroFrom: S.jobLoss.start, zeroTo: S.jobLoss.start + S.jobLoss.months - 1 };
+      const z = { zeroFrom: when, zeroTo: when + S.jobLoss.months - 1 };
       o = { ...base, C1: C, ...z };
       before = simulate(p, o);
-      res = holdOr(before, S.jobLoss.start + S.jobLoss.months, o);
+      res = holdOr(before, when + S.jobLoss.months, o);
+      facts = { monthsLeft: N - (when + S.jobLoss.months) + 1 };
       break;
     }
     case "raise": {
       o = { ...base, C1: C };
       before = simulate(p, o);
-      const after = simulate(p, { ...o, C2From: S.raise.month + 1, C2: C + p.income * S.raise.pct * p.raiseShare });
-      res = { action: "suggest", after };
+      const after = simulate(p, { ...o, C2From: when + 1, C2: C + p.income * S.raise.pct * p.raiseShare });
+      res = { action: "suggest", after, from: when + 1 };
       break;
     }
     default:
       throw new Error("unknown moment " + key);
   }
-  return { key, plan, C, target: T, before, ...res, facts };
+  return { key, plan, C, target: T, before, when, N, ...res, facts };
 }
 
 export const MOMENT_KEYS = ["rally", "dip", "inflation", "rateCut", "gst", "jobLoss", "raise"];

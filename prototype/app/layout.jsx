@@ -8,7 +8,6 @@ export const metadata = {
   title: "Groww Goals",
   description: "Know if you'll make it before you start. A goal plan for young earners, by Team The Outliers for PMx 2027.",
   robots: { index: false, follow: false },
-  icons: { icon: "/groww/logo.webp" },
 };
 
 export const viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };

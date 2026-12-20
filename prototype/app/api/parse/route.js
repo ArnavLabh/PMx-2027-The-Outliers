@@ -2,10 +2,13 @@ import { NextResponse } from "next/server";
 import { gemini, allowCall, clientIp, getCached, setCached, hasKey } from "@/lib/server/ai";
 import { parseGoalRules, cleanGoal } from "@/lib/parseGoal";
 
-const SYSTEM = `You read a young Indian earner's savings goal written in everyday English or Hindi.
-Return JSON only: {"item": short noun in English, "priceToday": number in rupees or null, "months": whole months until purchase or null,
-"inflation": typical yearly price rise for that kind of item in India as a decimal between 0.02 and 0.10}.
-"1.2 lakh" = 120000. "2 years" = 24. Never invent a price or date the user did not give: use null.`;
+export const maxDuration = 30;
+
+const SYSTEM = (today) => `You read a young Indian earner's savings goal written in everyday English, Hindi or Hinglish. Today is ${today}.
+Return JSON only: {"item": short noun in English with a capital first letter, "priceToday": number in rupees or null,
+"months": whole months from today until they want to buy, or null, "inflation": typical yearly price rise for that kind of item in India as a decimal between 0.02 and 0.10}.
+"1.2 lakh" = 120000, "70k" = 70000, "next year" = 12, "December 2027" counts months from today.
+Never invent a price or a date the user did not give: use null.`;
 
 export async function POST(req) {
   const { text = "" } = await req.json().catch(() => ({}));
@@ -18,13 +21,19 @@ export async function POST(req) {
     return NextResponse.json({ goal: rules, source: "rules", note: hasKey() ? "rate-limited" : "no-key" });
   }
   try {
-    const raw = await gemini({ system: SYSTEM, prompt: input, json: true, maxTokens: 120 });
-    const g = JSON.parse(raw);
-    const goal = { ...cleanGoal(g, rules), source: "ai" };
-    // never let the AI invent a number the user didn't type
-    if (rules.priceToday == null && goal.priceToday != null) goal.priceToday = null;
-    if (rules.months == null && goal.months != null && !/year|month|साल|महीन/i.test(input)) goal.months = null;
-    const out = { goal, source: "ai" };
+    const today = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+    const { text: raw, model } = await gemini({ system: SYSTEM(today), prompt: input, json: true, maxTokens: 600 });
+    const g = JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim());
+    const ai = cleanGoal(g, { item: null, priceToday: null, months: null, inflation: null });
+    const hasDigits = /\d|lakh|lac|हज़ार|लाख|thousand/i.test(input);
+    const goal = {
+      item: ai.item || rules.item,
+      priceToday: rules.priceToday ?? (hasDigits ? ai.priceToday : null),
+      months: rules.months ?? ai.months,
+      inflation: ai.inflation ?? rules.inflation,
+      source: "ai",
+    };
+    const out = { goal, source: "ai", model };
     setCached(key, out);
     return NextResponse.json(out);
   } catch (e) {

@@ -8,8 +8,9 @@ import {
 import { Button, Badge, Field, inputCls, Toggle, CountUp } from "./ui";
 import { PathChart, GlideBars, GapBars, ProgressRing } from "./PathChart";
 import { inr, pct } from "@/lib/format";
-import { MOMENT_META } from "@/lib/copy";
+import { momentLabel, momentWhen, describeGlide } from "@/lib/copy";
 import { MOMENT_KEYS } from "@/lib/engine";
+import { VoiceInput } from "./VoiceInput";
 
 const ICON = { rally: TrendUp, dip: TrendDown, inflation: Tag, rateCut: Bank, gst: Receipt, jobLoss: Briefcase, raise: Coins };
 
@@ -36,7 +37,8 @@ function SubHead({ children }) {
 }
 
 /* ---------------- 1 · Goal ---------------- */
-export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, readSource, errors }) {
+export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, readSource, errors, lang }) {
+  const [voiceErr, setVoiceErr] = useState(null);
   const num = (k) => (e) => setP({ ...p, [k]: e.target.value === "" ? "" : Number(e.target.value) });
   return (
     <div className="flex flex-col gap-8">
@@ -46,19 +48,25 @@ export function GoalStep({ p, setP, goalText, setGoalText, onRead, reading, read
       </Reveal>
       <Reveal i={1} className="flex flex-col gap-3">
         <label htmlFor="goal-text" className="sr-only">Your goal in your own words</label>
-        <textarea
-          id="goal-text"
-          rows={3}
-          value={goalText}
-          onChange={(e) => setGoalText(e.target.value)}
-          className={`${inputCls} h-auto resize-none py-3 leading-relaxed`}
-          placeholder="A bike for about ₹1.2 lakh in 2 years"
-        />
+        <div className="relative">
+          <textarea
+            id="goal-text"
+            rows={3}
+            value={goalText}
+            onChange={(e) => setGoalText(e.target.value)}
+            className={`${inputCls} h-auto resize-none py-3 pr-16 leading-relaxed`}
+            placeholder="A laptop for about ₹70,000 by December 2027"
+          />
+          <div className="absolute right-2 bottom-2">
+            <VoiceInput lang={lang} onText={setGoalText} onFinal={(t) => onRead(t)} onError={setVoiceErr} />
+          </div>
+        </div>
+        {voiceErr && <p role="alert" className="text-[12px] text-neg-strong">{voiceErr}</p>}
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="tonal" onClick={onRead} disabled={reading || !goalText.trim()} loading={reading}>
+          <Button variant="tonal" onClick={() => onRead()} disabled={reading || !goalText.trim()} loading={reading}>
             {reading ? "Reading…" : "Read my goal"}
           </Button>
-          {readSource && !reading && <Badge tone="good"><CheckCircle size={14} weight="fill" />Filled below, check it</Badge>}
+          {readSource && !reading && <Badge tone={errors.priceToday || errors.months ? "warn" : "good"}><CheckCircle size={14} weight="fill" />{errors.priceToday || errors.months ? "Add what's missing below" : "Filled below, check it"}</Badge>}
         </div>
       </Reveal>
 
@@ -200,10 +208,10 @@ export function CheckStep({ p, sp, choice, setChoice }) {
             checked={choice === "balanced"}
             onSelect={() => setChoice("balanced")}
             disabled={!sp.equityAllowed}
-            reason={!p.hasEmergencyFund ? "Needs a separate emergency fund first." : "A bad year would cost more than you could top up."}
+            reason={!p.hasEmergencyFund ? "Needs a separate emergency fund first." : sp.balanced.rows[0].w === 0 ? "Your date is too close for any equity." : "A bad year would cost more than you could top up."}
             title={`${inr(sp.balC)} a month, with some equity`}
             tag={<Badge tone="blue">Balanced</Badge>}
-            sub={`Up to 25% in equity, down to none in the last 6 months. Saves you ${inr(sp.equitySaving)} a month, but a bad year could leave you ${inr(sp.badGap)} short.`}
+            sub={`Up to ${Math.round(sp.balanced.rows[0].w * 100)}% in equity, down to none in the last 6 months. ${sp.safeC - sp.balC >= 100 ? `Saves you ${inr(sp.safeC - sp.balC)} a month` : "Saves you nothing at this date"}, but a bad year could leave you ${inr(sp.badGap)} short.`}
           />
         </div>
       </Reveal>
@@ -273,15 +281,13 @@ export function PlanStep({ p, sp, plan, monthly }) {
             <span className="num text-[20px] font-medium text-ink">{Math.round(eqNow * 100)}%</span>
           </div>
         </div>
-        <GlideBars rows={sim.rows} label={plan === "balanced" ? "Equity share by month: 25% for months 1 to 12, 10% for months 13 to 18, 0% for the last 6 months." : "Every month fully in a debt fund."} />
+        <GlideBars rows={sim.rows} label={describeGlide(sim.rows)} />
         <div className="flex flex-wrap gap-4 text-[12px] text-ink-2">
           <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-accent" />Debt fund</span>
           <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-blue" />Equity</span>
         </div>
         <p className="text-[14px] leading-relaxed text-mute">
-          {plan === "balanced"
-            ? "Equity steps down as your date comes closer: 25% now, 10% from month 13, none in the last 6 months."
-            : "Everything stays in a debt fund, so market swings don't touch this money."}
+          {describeGlide(sim.rows)}
         </p>
       </Reveal>
     </div>
@@ -290,27 +296,23 @@ export function PlanStep({ p, sp, plan, monthly }) {
 
 /* ---------------- 4 · Moments ---------------- */
 export function MomentsStep({ p, lang, done, onOpen, history, onUndo, askProps }) {
-  const enabled = p.months === 24;
   return (
     <div className="flex flex-col gap-8">
       <Reveal className="flex flex-col gap-2">
         <H2>When life tests the plan</H2>
         <p className="text-[16px] leading-relaxed text-mute">Pick an event. We'll show what changes and ask before anything moves.</p>
       </Reveal>
-      {!enabled ? (
-        <p className="rounded-[var(--radius-card)] bg-paper-2 p-4 text-[14px] text-ink-2">Set your goal to 24 months to try these events.</p>
-      ) : (
+      {(
         <ul className="flex flex-col">
           {MOMENT_KEYS.map((k, i) => {
             const Icon = ICON[k];
-            const m = MOMENT_META[k];
             return (
               <Reveal as="li" key={k} i={i + 1} className="border-b border-line">
                 <button onClick={() => onOpen(k)} className="press flex min-h-16 w-full items-center gap-4 py-3 text-left">
                   <span className="grid size-11 shrink-0 place-items-center rounded-full bg-accent-wash text-accent-strong"><Icon size={20} /></span>
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span lang={lang} className="text-[16px] font-medium text-ink">{m[lang]}</span>
-                    <span className="text-[12px] text-mute">Month {m.when}{k === "jobLoss" ? "–14" : ""}</span>
+                    <span lang={lang} className="text-[16px] font-medium text-ink">{momentLabel(k, p.item, lang)}</span>
+                    <span className="text-[12px] text-mute">{momentWhen(k, p.months, lang)}</span>
                   </span>
                   {done[k] && <Badge tone="good"><CheckCircle size={13} weight="fill" />{done[k]}</Badge>}
                   <CaretRight size={18} className="shrink-0 text-faint" />
@@ -335,16 +337,16 @@ export function MomentsStep({ p, lang, done, onOpen, history, onUndo, askProps }
         </div>
       )}
 
-      <AskBox {...askProps} lang={lang} />
+      <AskBox {...askProps} lang={lang} item={p.item} />
     </div>
   );
 }
 
-export function AskBox({ lang, onAsk, answer, asking }) {
+export function AskBox({ lang, onAsk, answer, asking, item = "goal" }) {
   const [q, setQ] = useState("");
   const chips = lang === "hi"
-    ? ["सारा पैसा इक्विटी में डाल दूँ?", "बाइक अभी ले लूँ?", "बाज़ार गिरा तो?"]
-    : ["Move everything to equity?", "Buy the bike now instead?", "What if markets crash?"];
+    ? ["सारा पैसा इक्विटी में डाल दूँ?", `${item} अभी ले लूँ?`, "बाज़ार गिरा तो?"]
+    : ["Move everything to equity?", `Buy the ${String(item).toLowerCase()} now instead?`, "What if markets crash?"];
   const send = (text) => { const t = (text ?? q).trim(); if (t) { onAsk(t); setQ(""); } };
   return (
     <section className="flex flex-col gap-4 rounded-[var(--radius-card)] bg-paper-2 p-4" aria-labelledby="ask-h">

@@ -1,17 +1,19 @@
-// Server-only helpers: Gemini call, number validator, rate limit, cache.
+// Server-only helpers: Gemini call with a model fallback chain, number validator, rate limit, cache.
 // The API key lives in the GEMINI_API_KEY env var on the server and never reaches the browser.
 import "server-only";
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-flash-latest";
+// Best free-tier text models first (Google pricing page, Dec 2026). Override with GEMINI_MODELS.
+const MODELS = (process.env.GEMINI_MODELS || process.env.GEMINI_MODEL || "gemini-helium,gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite")
+  .split(",").map((m) => m.trim()).filter(Boolean);
 const KEY = process.env.GEMINI_API_KEY || "";
 
-// Free tier is small (about 5 requests a minute per project), so cap globally and cache.
 const WINDOW_MS = 60_000;
-const GLOBAL_PER_MIN = 4;
-const PER_IP_PER_MIN = 6;
+const GLOBAL_PER_MIN = 12;
+const PER_IP_PER_MIN = 8;
 const calls = [];
 const ipCalls = new Map();
 const cache = new Map();
+const cooldown = new Map(); // model -> time until which it is skipped (after 429 / 404)
 
 export function allowCall(ip) {
   const now = Date.now();
@@ -32,29 +34,54 @@ export function setCached(k, v) {
 
 export const hasKey = () => Boolean(KEY);
 
-export async function gemini({ system, prompt, json = false, maxTokens = 400, timeoutMs = 9000 }) {
-  if (!KEY) throw new Error("no-key");
+async function callModel(model, { system, prompt, json, maxTokens, timeoutMs, thinking }) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    const generationConfig = { temperature: 0.3, maxOutputTokens: maxTokens, ...(json ? { responseMimeType: "application/json" } : {}) };
+    if (thinking) generationConfig.thinkingConfig = { thinkingLevel: "low" };
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens, ...(json ? { responseMimeType: "application/json" } : {}) },
-      }),
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig }),
       signal: ctrl.signal,
     });
-    if (!res.ok) throw new Error("http-" + res.status);
+    if (!res.ok) {
+      const err = new Error("http-" + res.status);
+      err.status = res.status;
+      throw err;
+    }
     const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("").trim();
+    const text = data?.candidates?.[0]?.content?.parts?.filter((x) => !x.thought).map((x) => x.text || "").join("").trim();
     if (!text) throw new Error("empty");
     return text;
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Try each model in order; skip ones that recently failed hard. Total time stays under ~20s.
+export async function gemini({ system, prompt, json = false, maxTokens = 1024, timeoutMs = 7000 }) {
+  if (!KEY) throw new Error("no-key");
+  const started = Date.now();
+  const errors = [];
+  for (const model of MODELS) {
+    if ((cooldown.get(model) || 0) > Date.now()) continue;
+    if (Date.now() - started > 18000) break;
+    for (const thinking of [true, false]) {
+      try {
+        const text = await callModel(model, { system, prompt, json, maxTokens, timeoutMs, thinking });
+        return { text, model };
+      } catch (e) {
+        errors.push(`${model}${thinking ? "+t" : ""}:${e.message}`);
+        if (e.status === 400 && thinking) continue; // config not supported: retry plain
+        if (e.status === 404 || e.status === 403) cooldown.set(model, Date.now() + 10 * 60_000);
+        if (e.status === 429) cooldown.set(model, Date.now() + 60_000);
+        break;
+      }
+    }
+  }
+  throw new Error(errors.join(" | ") || "all-models-failed");
 }
 
 // ---- number guard: every number the AI writes must exist in the facts we gave it ----

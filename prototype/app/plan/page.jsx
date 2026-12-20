@@ -3,13 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
-import { DEFAULTS, startingPlan, runMoment, MOMENT_KEYS } from "@/lib/engine";
+import { DEFAULTS, startingPlan, runMoment, MOMENT_KEYS, momentMonths } from "@/lib/engine";
 import { parseGoalRules } from "@/lib/parseGoal";
-import { MOMENT_META } from "@/lib/copy";
+import { momentLabel } from "@/lib/copy";
 import { inr } from "@/lib/format";
 import { Button, Sheet, Toast } from "@/components/ui";
 import { GoalStep, CheckStep, PlanStep, MomentsStep } from "@/components/Steps";
 import { MomentSheet } from "@/components/MomentSheet";
+import { Summary } from "@/components/Summary";
+import { GoalsLockup } from "@/components/Brand";
 
 const STEPS = ["goal", "check", "plan", "moments"];
 const TITLES = ["Your goal", "Will you make it?", "Your plan", "Stay on track"];
@@ -17,8 +19,8 @@ const DEFAULT_TEXT = "I want a bike that costs about ₹1.2 lakh, in 2 years";
 
 function validate(p) {
   const e = {};
-  if (!(p.priceToday >= 1000)) e.priceToday = "Enter at least ₹1,000";
-  if (!(p.months >= 6 && p.months <= 36)) e.months = "Between 6 and 36";
+  if (!(p.priceToday >= 1000)) e.priceToday = p.priceToday === "" ? "How much does it cost today?" : "Enter at least ₹1,000";
+  if (!(p.months >= 6 && p.months <= 36)) e.months = p.months === "" ? "How many months away?" : "Between 6 and 36 months";
   if (!(p.savings >= 0)) e.savings = "Enter 0 if none yet";
   if (!(p.capacity >= 0)) e.capacity = "Enter an amount";
   if (!(p.income > 0)) e.income = "Enter your pay";
@@ -85,16 +87,18 @@ export default function PlanFlow() {
 
   useEffect(() => { window.scrollTo({ top: 0 }); }, [step]);
 
-  const readGoal = async () => {
+  const readGoal = async (override) => {
+    const text = typeof override === "string" ? override : goalText;
+    if (!text.trim()) return;
     setReading(true);
     let g;
     try {
-      const r = await fetch("/api/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: goalText }) });
+      const r = await fetch("/api/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
       g = (await r.json()).goal;
     } catch {
-      g = parseGoalRules(goalText);
+      g = parseGoalRules(text);
     }
-    setP((prev) => ({ ...prev, item: g.item || prev.item, priceToday: g.priceToday ?? prev.priceToday, months: g.months ?? prev.months, inflation: g.inflation ?? prev.inflation }));
+    setP((prev) => ({ ...prev, item: g.item && g.item !== "Goal" ? g.item : prev.item, priceToday: g.priceToday ?? "", months: g.months ?? "", inflation: g.inflation ?? prev.inflation }));
     setReadSource(true);
     setReading(false);
     setPlan(null); setMonthly(null); setHistory([]); setDone({});
@@ -108,7 +112,7 @@ export default function PlanFlow() {
   };
 
   const approveMoment = (r, c) => {
-    const label = MOMENT_META[r.key][lang];
+    const label = momentLabel(r.key, p.item, lang);
     const changedAmt = c.newMonthly !== r.C;
     setHistory((h) => [{ id: Date.now(), key: r.key, label, text: changedAmt ? `${inr(c.newMonthly)} a month` : (lang === "hi" ? "मंज़ूर" : "Done"), prevMonthly: monthly }, ...h]);
     setDone((d) => ({ ...d, [r.key]: lang === "hi" ? "मंज़ूर" : "Done" }));
@@ -133,7 +137,7 @@ export default function PlanFlow() {
     const context = {
       item: p.item, target: Math.round(sp.target), months: p.months, monthly: monthly ?? sp.safeC, safeC: sp.safeC, capacity: p.capacity,
       friendDipEnd: Math.round(sp.friendDip.end), friendGap: Math.round(sp.target - sp.friendDip.end), equitySaving: Math.round(sp.equitySaving),
-      emiMid: Math.round(sp.emi[1].emi), emiExtraMid: Math.round(sp.emi[1].extra), plan,
+      emiMid: Math.round(sp.emi[1].emi), emiExtraMid: Math.round(sp.emi[1].extra), plan, dipMonth: momentMonths(p.months).dip,
     };
     try {
       const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question, context, lang }) });
@@ -160,68 +164,105 @@ export default function PlanFlow() {
     exit: (d) => (reduce ? { opacity: 0 } : { opacity: 0, transform: `translateX(${d * -28}px)` }),
   };
 
+  const stepContent = (
+    <AnimatePresence mode="wait" custom={dir} initial={false}>
+      <motion.div key={step} custom={dir} variants={variants} initial="enter" animate="center" exit="exit" transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}>
+        {step === 0 && <GoalStep p={p} setP={setP} goalText={goalText} setGoalText={setGoalText} onRead={readGoal} reading={reading} readSource={readSource} errors={errors} lang={lang} />}
+        {step === 1 && sp && <CheckStep p={p} sp={sp} choice={choice} setChoice={setChoice} />}
+        {step === 2 && sp && plan && <PlanStep p={p} sp={sp} plan={plan} monthly={monthly} />}
+        {step === 3 && sp && plan && (
+          <MomentsStep p={p} lang={lang} done={done} onOpen={setMomentKey} history={history} onUndo={undo} askProps={{ onAsk: ask, answer, asking }} />
+        )}
+      </motion.div>
+    </AnimatePresence>
+  );
+
+  const langSwitch = (
+    <div role="group" aria-label="Language" className="flex rounded-full border border-line p-0.5">
+      {[["en", "EN"], ["hi", "हिं"]].map(([k, l]) => (
+        <button key={k} lang={k} aria-pressed={lang === k} onClick={() => setLang(k)}
+          className={`press min-h-8 min-w-10 rounded-full px-2.5 text-[13px] font-medium ${lang === k ? "bg-accent text-white" : "text-ink-2"}`}>{l}</button>
+      ))}
+    </div>
+  );
+
   return (
-    <div className="min-h-[100dvh] bg-paper sm:bg-paper-2">
-      <div ref={top} className="mx-auto flex min-h-[100dvh] max-w-[480px] flex-col bg-surface sm:border-x sm:border-line">
-        <header className="sticky top-0 z-20 bg-surface/95 backdrop-blur">
-          <div className="flex h-14 items-center justify-between gap-2 px-2">
-            <div className="flex min-w-0 items-center gap-1">
-              {step > 0 ? (
-                <button onClick={() => go(step - 1)} aria-label="Back" className="press grid size-11 place-items-center rounded-full text-ink hover:bg-paper-2">
-                  <ArrowLeft size={22} />
-                </button>
-              ) : (
-                <Link href="/" aria-label="Back to start" className="press grid size-11 place-items-center rounded-full text-ink hover:bg-paper-2">
-                  <ArrowLeft size={22} />
-                </Link>
-              )}
-              <h1 className="truncate text-[18px] font-medium text-ink">{TITLES[step]}</h1>
-            </div>
-            <div role="group" aria-label="Language" className="mr-2 flex rounded-full border border-line p-0.5">
-              {[["en", "EN"], ["hi", "हिं"]].map(([k, l]) => (
-                <button key={k} lang={k} aria-pressed={lang === k} onClick={() => setLang(k)}
-                  className={`press min-h-8 min-w-10 rounded-full px-2.5 text-[13px] font-medium ${lang === k ? "bg-accent text-white" : "text-ink-2"}`}>{l}</button>
-              ))}
-            </div>
+    <div className="min-h-[100dvh] bg-paper lg:bg-paper-2">
+      {/* phone header */}
+      <header className="sticky top-0 z-20 bg-surface/95 backdrop-blur lg:hidden">
+        <div className="flex h-14 items-center justify-between gap-2 px-2">
+          <div className="flex min-w-0 items-center gap-1">
+            {step > 0 ? (
+              <button onClick={() => go(step - 1)} aria-label="Back" className="press grid size-11 place-items-center rounded-full text-ink hover:bg-paper-2"><ArrowLeft size={22} /></button>
+            ) : (
+              <Link href="/" aria-label="Back to start" className="press grid size-11 place-items-center rounded-full text-ink hover:bg-paper-2"><ArrowLeft size={22} /></Link>
+            )}
+            <h1 className="truncate text-[18px] font-medium text-ink">{TITLES[step]}</h1>
           </div>
-          <nav aria-label="Progress" className="px-4 pb-3">
-            <ol className="grid grid-cols-4 gap-1.5">
+          <div className="mr-2">{langSwitch}</div>
+        </div>
+        <nav aria-label="Progress" className="px-4 pb-3">
+          <ol className="grid grid-cols-4 gap-1.5">
+            {STEPS.map((s, i) => (
+              <li key={s}>
+                <button disabled={!canVisit(i)} onClick={() => go(i)} aria-label={`Step ${i + 1}: ${TITLES[i]}`} aria-current={i === step ? "step" : undefined} className="flex h-4 w-full items-center disabled:cursor-not-allowed">
+                  <span className="relative h-1 w-full overflow-hidden rounded-full bg-paper-3">
+                    <motion.span className="absolute inset-0 rounded-full bg-accent" style={{ transformOrigin: "left" }} initial={false} animate={{ transform: `scaleX(${i <= step ? 1 : 0})` }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      </header>
+
+      {/* laptop header */}
+      <header className="sticky top-0 z-20 hidden border-b border-line bg-surface/95 backdrop-blur lg:block">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-6 px-8">
+          <GoalsLockup />
+          <nav aria-label="Steps">
+            <ol className="flex items-center gap-2">
               {STEPS.map((s, i) => (
                 <li key={s}>
-                  <button disabled={!canVisit(i)} onClick={() => go(i)} aria-label={`Step ${i + 1}: ${TITLES[i]}`} aria-current={i === step ? "step" : undefined}
-                    className="flex h-4 w-full items-center disabled:cursor-not-allowed">
-                    <span className="relative h-1 w-full overflow-hidden rounded-full bg-paper-3">
-                      <motion.span className="absolute inset-0 rounded-full bg-accent" style={{ transformOrigin: "left" }}
-                        initial={false} animate={{ transform: `scaleX(${i <= step ? 1 : 0})` }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }} />
-                    </span>
+                  <button disabled={!canVisit(i)} onClick={() => go(i)} aria-current={i === step ? "step" : undefined}
+                    className={`press flex h-10 items-center gap-2 rounded-full px-3.5 text-[14px] font-medium disabled:cursor-not-allowed disabled:opacity-40 ${i === step ? "bg-accent-wash text-accent-strong" : "text-ink-2 hover:bg-paper-2"}`}>
+                    <span className={`num grid size-6 place-items-center rounded-full text-[12px] ${i < step ? "bg-accent text-white" : i === step ? "bg-accent text-white" : "bg-paper-3 text-ink-2"}`}>{i + 1}</span>
+                    {TITLES[i]}
                   </button>
                 </li>
               ))}
             </ol>
           </nav>
-        </header>
+          {langSwitch}
+        </div>
+      </header>
 
-        <main className="flex-1 px-4 pt-4 pb-32">
-          <AnimatePresence mode="wait" custom={dir} initial={false}>
-            <motion.div key={step} custom={dir} variants={variants} initial="enter" animate="center" exit="exit" transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}>
-              {step === 0 && <GoalStep p={p} setP={setP} goalText={goalText} setGoalText={setGoalText} onRead={readGoal} reading={reading} readSource={readSource} errors={errors} />}
-              {step === 1 && sp && <CheckStep p={p} sp={sp} choice={choice} setChoice={setChoice} />}
-              {step === 2 && sp && plan && <PlanStep p={p} sp={sp} plan={plan} monthly={monthly} />}
-              {step === 3 && sp && plan && (
-                <MomentsStep p={p} lang={lang} done={done} onOpen={setMomentKey} history={history} onUndo={undo} askProps={{ onAsk: ask, answer, asking }} />
-              )}
-            </motion.div>
-          </AnimatePresence>
+      <div className="mx-auto max-w-[1200px] lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-8 lg:px-8 lg:py-8">
+        <main className="bg-surface px-4 pt-4 pb-32 lg:rounded-[16px] lg:border lg:border-line lg:px-10 lg:pt-9 lg:pb-9">
+          {step > 0 && (
+            <button onClick={() => go(step - 1)} className="press mb-4 hidden h-9 items-center gap-1.5 rounded-full pr-3 text-[14px] font-medium text-ink-2 hover:text-ink lg:inline-flex">
+              <ArrowLeft size={18} />Back
+            </button>
+          )}
+          {stepContent}
+          {cta && (
+            <div className="mt-10 hidden border-t border-line pt-6 lg:flex lg:justify-end">
+              <Button className="min-w-[280px]" onClick={cta.go} disabled={cta.disabled}>{cta.label}<ArrowRight size={18} /></Button>
+            </div>
+          )}
         </main>
-
-        {cta && (
-          <div className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[480px] border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:border-x">
-            <Button className="w-full" onClick={cta.go} disabled={cta.disabled}>
-              {cta.label}<ArrowRight size={18} />
-            </Button>
+        <aside className="hidden lg:block">
+          <div className="sticky top-24">
+            <Summary p={p} sp={sp} plan={plan} monthly={monthly} history={history} lang={lang} step={step} />
           </div>
-        )}
+        </aside>
       </div>
+
+      {cta && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+          <Button className="w-full" onClick={cta.go} disabled={cta.disabled}>{cta.label}<ArrowRight size={18} /></Button>
+        </div>
+      )}
 
       <Sheet open={approveOpen} onClose={() => setApproveOpen(false)} title="Confirm your SIP" labelledBy="approve-title">
         {sp && (
@@ -236,7 +277,7 @@ export default function PlanFlow() {
             <dl className="divide-y divide-line text-[15px]">
               {[
                 ["Date", "1st of every month"],
-                ["Goes into", choice === "balanced" ? "Debt fund + up to 25% equity" : "Debt fund"],
+                ["Goes into", choice === "balanced" ? `Debt fund + up to ${Math.round(sp.balanced.rows[0].w * 100)}% equity` : "Debt fund"],
                 ["Goal", `${inr(sp.target)} by month ${p.months}`],
                 ["You end at", inr((choice === "balanced" ? sp.balanced : sp.safe).end)],
               ].map(([k, v]) => (

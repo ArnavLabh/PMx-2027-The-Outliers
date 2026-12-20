@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { gemini, allowCall, clientIp, getCached, setCached, hasKey, allowedNumbers, numbersCheck } from "@/lib/server/ai";
 import { askIntent, askFallback } from "@/lib/askRules";
 
+export const maxDuration = 30;
+
 const SYSTEM = (lang) => `You are the assistant inside "Groww Goals", a goal-saving feature in an Indian investing app (a concept prototype).
 Answer ${lang === "hi" ? "in simple Hindi (Devanagari, Western digits 0-9)" : "in plain English"}, at most 3 sentences, under 70 words.
 You give general guidance about the user's own goal plan only. Rules:
@@ -28,10 +30,10 @@ export async function POST(req) {
     return NextResponse.json({ text: fallback, source: "template", intent, note: hasKey() ? "rate-limited" : "no-key" });
   }
   try {
-    const text = await gemini({ system: SYSTEM(L), prompt: `Context: ${JSON.stringify(context)}\nQuestion: ${q}`, maxTokens: 220 });
+    const { text, model } = await gemini({ system: SYSTEM(L), prompt: `Context: ${JSON.stringify(context)}\nQuestion: ${q}`, maxTokens: 800 });
     const check = numbersCheck(text, allowedNumbers({ context, fallback }));
     if (!check.ok) return NextResponse.json({ text: fallback, source: "template", intent, note: "blocked-numbers" });
-    const out = { text, source: "ai", intent };
+    const out = { text, source: "ai", intent, model };
     setCached(key, out);
     return NextResponse.json(out);
   } catch (e) {

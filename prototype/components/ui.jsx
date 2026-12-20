@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "@phosphor-icons/react";
 
@@ -63,6 +63,16 @@ export function Sheet({ open, onClose, title, children, labelledBy = "sheet-titl
   const reduce = useReducedMotion();
   const panel = useRef(null);
   const prev = useRef(null);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const on = () => setWide(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const hidden = reduce ? { opacity: 0 } : wide ? { opacity: 0, transform: "scale(0.96)" } : { transform: "translateY(100%)" };
+  const shown = reduce ? { opacity: 1 } : wide ? { opacity: 1, transform: "scale(1)" } : { transform: "translateY(0%)" };
   useEffect(() => {
     if (!open) return;
     prev.current = document.activeElement;
@@ -75,7 +85,7 @@ export function Sheet({ open, onClose, title, children, labelledBy = "sheet-titl
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-40 flex items-end justify-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.18 } }}>
+        <motion.div className="fixed inset-0 z-40 flex items-end justify-center lg:items-center lg:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.18 } }}>
           <button aria-label="Close" className="absolute inset-0 bg-scrim" onClick={onClose} tabIndex={-1} />
           <motion.div
             ref={panel}
@@ -83,13 +93,13 @@ export function Sheet({ open, onClose, title, children, labelledBy = "sheet-titl
             aria-modal="true"
             aria-labelledby={labelledBy}
             tabIndex={-1}
-            className="relative outline-none max-h-[90dvh] w-full max-w-[480px] overflow-y-auto rounded-t-[24px] bg-surface px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-            initial={reduce ? { opacity: 0 } : { transform: "translateY(100%)" }}
-            animate={reduce ? { opacity: 1 } : { transform: "translateY(0%)" }}
-            exit={reduce ? { opacity: 0 } : { transform: "translateY(100%)", transition: { duration: 0.22, ease: [0.23, 1, 0.32, 1] } }}
-            transition={{ duration: 0.36, ease: [0.32, 0.72, 0, 1] }}
+            className="relative outline-none max-h-[90dvh] w-full max-w-[480px] overflow-y-auto rounded-t-[24px] bg-surface px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] lg:max-w-[520px] lg:rounded-[16px] lg:px-7 lg:pt-6 lg:pb-7"
+            initial={hidden}
+            animate={shown}
+            exit={{ ...hidden, transition: { duration: wide ? 0.15 : 0.22, ease: [0.23, 1, 0.32, 1] } }}
+            transition={{ duration: wide ? 0.22 : 0.36, ease: wide ? [0.23, 1, 0.32, 1] : [0.32, 0.72, 0, 1] }}
           >
-            <div className="mx-auto mb-4 h-1 w-9 rounded-full bg-line-2" aria-hidden />
+            <div className="mx-auto mb-4 h-1 w-9 rounded-full bg-line-2 lg:hidden" aria-hidden />
             <div className="mb-3 flex items-start justify-between gap-3">
               {title ? <h2 id={labelledBy} className="text-[20px] leading-tight font-medium text-ink">{title}</h2> : <span />}
               <button onClick={onClose} aria-label="Close" className="press -mt-1 -mr-2 grid size-10 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-paper-2">
