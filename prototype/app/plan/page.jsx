@@ -87,21 +87,41 @@ export default function PlanFlow() {
 
   useEffect(() => { window.scrollTo({ top: 0 }); }, [step]);
 
+  // Fill instantly from the built-in reader, then let the AI fill gaps and fix the item name.
+  const readSeq = useRef(0);
+  const pRef = useRef(p);
+  pRef.current = p;
+  const fieldsOf = (g, prev) => ({
+    item: g.item && g.item !== "Goal" ? g.item : prev.item,
+    priceToday: g.priceToday ?? "",
+    months: g.months ?? "",
+    inflation: g.inflation ?? prev.inflation,
+    usualInflation: g.inflation ?? prev.usualInflation,
+  });
+  const same = (a, b) => ["item", "priceToday", "months", "inflation"].every((k) => a[k] === b[k]);
   const readGoal = async (override) => {
     const text = typeof override === "string" ? override : goalText;
     if (!text.trim()) return;
-    setReading(true);
-    let g;
+    const seq = ++readSeq.current;
+    const rules = parseGoalRules(text);
+    const quick = rules.item !== "Goal" || rules.months != null || rules.priceToday != null;
+    let applied = null;
+    setPlan(null); setMonthly(null); setHistory([]); setDone({});
+    if (quick) {
+      applied = fieldsOf(rules, pRef.current);
+      setP((prev) => ({ ...prev, ...applied }));
+      setReadSource(true);
+    } else setReading(true);
+    let g = null;
     try {
       const r = await fetch("/api/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
       g = (await r.json()).goal;
-    } catch {
-      g = parseGoalRules(text);
-    }
-    setP((prev) => ({ ...prev, item: g.item && g.item !== "Goal" ? g.item : prev.item, priceToday: g.priceToday ?? "", months: g.months ?? "", inflation: g.inflation ?? prev.inflation, usualInflation: g.inflation ?? prev.usualInflation }));
+    } catch {}
+    if (seq !== readSeq.current) return;
+    if (g && (!applied || same(pRef.current, applied))) setP((prev) => ({ ...prev, ...fieldsOf(g, prev) }));
+    else if (!g && !applied) setP((prev) => ({ ...prev, ...fieldsOf(rules, prev) }));
     setReadSource(true);
     setReading(false);
-    setPlan(null); setMonthly(null); setHistory([]); setDone({});
   };
 
   const approvePlan = () => {
