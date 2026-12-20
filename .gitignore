@@ -1,0 +1,10 @@
+/*
+!/prototype/
+!/README.md
+!/.gitignore
+prototype/node_modules/
+prototype/.next/
+prototype/.vercel/
+prototype/.env*
+!prototype/.env.example
+prototype/next-env.d.ts

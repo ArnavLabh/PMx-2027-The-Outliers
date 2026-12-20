@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "GrowwSans";
+  src: url("/groww/GrowwSans-Variable.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Groww design tokens (values read from groww.in, Dec 2026) */
+@theme {
+  --color-paper: #ffffff;
+  --color-surface: #ffffff;
+  --color-paper-2: #f7f7f7;
+  --color-paper-3: #eff0f1;
+  --color-line: #e7e8e9;
+  --color-line-2: #d8d9da;
+  --color-ink: #353839;
+  --color-ink-2: #626465;
+  --color-mute: #7f8283;
+  --color-faint: #babbbc;
+  --color-accent: #04b488;
+  --color-accent-hover: #00a87d;
+  --color-accent-strong: #00825c;
+  --color-accent-soft: #75d3b0;
+  --color-accent-wash: #e9faf3;
+  --color-accent-wash-2: #e0f8ee;
+  --color-neg: #ed5533;
+  --color-neg-strong: #d23a15;
+  --color-neg-wash: #fff1ed;
+  --color-warn: #a16b00;
+  --color-warn-fill: #ffb61b;
+  --color-warn-wash: #fff5e0;
+  --color-blue: #5367ff;
+  --color-blue-wash: #eef0ff;
+  --color-blue-strong: #4452d6;
+  --color-focus: #5367ff;
+  --color-scrim: rgba(18, 18, 18, 0.7);
+
+  --font-sans: "GrowwSans", var(--font-deva), "NotoSans", system-ui, sans-serif;
+  --font-weight-normal: 435;
+  --font-weight-medium: 535;
+  --font-weight-semibold: 535;
+  --font-weight-bold: 600;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-weight: 435;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:lang(hi) {
+  font-family: var(--font-deva), "GrowwSans", sans-serif;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.press {
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-paper-2) 25%, var(--color-paper-3) 50%, var(--color-paper-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press, .press:active:not(:disabled) { transition: background-color 120ms ease, color 120ms ease; transform: none; }
+  .skeleton { animation: none; }
+}
